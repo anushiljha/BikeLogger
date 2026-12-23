@@ -5,7 +5,10 @@ import SwiftUI
 /// The one screen: a ride that is running, or a summary of the last one.
 struct RideView: View {
     let recorder: RideRecorder
+    let sender: RideSender
     @State private var confirmingStop = false
+    @State private var askingForAddress = false
+    @State private var typedAddress = ""
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -27,18 +30,43 @@ struct RideView: View {
                     Text("Location is off, so a ride can't be recorded. Turn it on in Settings.")
                         .foregroundStyle(.red)
                 }
+                if recorder.ride == nil {
+                    sending
+                }
                 buttons
             }
             .multilineTextAlignment(.center)
             .padding()
         }
         .confirmationDialog("Stop this ride?", isPresented: $confirmingStop, titleVisibility: .visible) {
-            Button("Stop ride", role: .destructive) { recorder.stop() }
+            Button("Stop ride", role: .destructive) {
+                recorder.stop()
+                sendRides()
+            }
+        }
+        .alert("Your PC's address", isPresented: $askingForAddress) {
+            TextField("https://pc.example.ts.net/rides/", text: $typedAddress)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Send") { Task { await sender.send(to: typedAddress) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Every ride goes there by itself after you stop it.")
         }
         .shareSheet(for: recorder.exportedFile) { recorder.shareSheetClosed() }
         .onChange(of: scenePhase, initial: true) {
-            if scenePhase == .active { recorder.appOpened() }
+            if scenePhase == .active {
+                recorder.appOpened()
+                sendRides()
+            }
         }
+    }
+
+    /// Not during a ride, to spare the battery.
+    private func sendRides() {
+        guard recorder.ride == nil else { return }
+        Task { await sender.send() }
     }
 
     /// The time really saved, so it moves when a save does: every 5 seconds.
@@ -78,9 +106,31 @@ struct RideView: View {
         }
     }
 
+    /// Whether the rides are on the PC.
+    @ViewBuilder private var sending: some View {
+        if sender.isSending {
+            Text("Sending to your PC").foregroundStyle(.secondary)
+        } else if let problem = sender.problem {
+            Text(problem).foregroundStyle(.orange)
+        } else if sender.allSent {
+            Text("Every ride is on your PC").foregroundStyle(.green)
+        }
+    }
+
     private var buttons: some View {
         VStack(spacing: 16) {
             if recorder.ride == nil {
+                Button("Send to PC") {
+                    // After a problem the address is shown again, in case that's what is wrong.
+                    if sender.address == nil || sender.problem != nil {
+                        typedAddress = sender.address ?? typedAddress
+                        askingForAddress = true
+                    } else {
+                        sendRides()
+                    }
+                }
+                .buttonStyle(.bordered)
+                .disabled(sender.isSending)
                 Button(recorder.isExporting ? "Preparing the file" : "Export rides") {
                     Task { await recorder.exportRides() }
                 }
@@ -101,5 +151,6 @@ struct RideView: View {
 }
 
 #Preview {
-    RideView(recorder: RideRecorder(store: try! .inMemory()))
+    let store = try! RideStore.inMemory()
+    RideView(recorder: RideRecorder(store: store), sender: RideSender(store: store))
 }

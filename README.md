@@ -10,9 +10,9 @@ and reports every gap when a ride ends.
 
 ## Where it stands
 
-Early building. The app records a ride, sums it up when you stop, and exports every ride
-as one database file. Next come tests on real rides, first of all with the phone locked,
-then distance.
+Early building. The app records a ride, sums it up when you stop, and sends it to your own
+PC over a private network. Next come tests on real rides, first of all with the phone
+locked, then distance.
 
 ## Layout
 
@@ -21,15 +21,17 @@ then distance.
 - `Packages/Persistence`: the rides, in SQLite through GRDB. It needs a Mac. The tables are
   drawn in [the schema](docs/SCHEMA.md).
 - `ios/`: the app, in SwiftUI for iOS 26.
+- `tools/`: the program on the PC that receives the rides, in plain Python.
 
 ## Running the checks
 
 ```
 swift test --package-path Packages/RideCore
 swift test --package-path Packages/Persistence  # Mac only
+python -m pytest tools
 ```
 
-The app itself builds on a Mac with Xcode 26 or later. Both run on every pull
+The app itself builds on a Mac with Xcode 26 or later. All of them run on every pull
 request.
 
 ## Running it on an iPhone
@@ -37,6 +39,24 @@ request.
 1. Create `ios/Config/Local.xcconfig` with one line,
    `DEVELOPMENT_TEAM = <your team ID>`. It stays out of git.
 2. Open `ios/BikeLogger.xcodeproj`, pick your iPhone and run.
+
+## Getting the rides onto your PC
+
+After Stop, the app sends the ride to your PC through [Tailscale](https://tailscale.com),
+a private network between your own devices. The PC checks that the file is whole and
+answers with its SHA-256, and the ride counts as sent only if that matches. A ride that
+can't go is tried again the next time you open the app.
+
+1. Put Tailscale on the PC and the iPhone, with the same login.
+2. On the PC, start the receiver with a private folder outside this repo:
+   `python tools/receive_rides.py <folder> --login <your Tailscale login>`
+3. As an administrator, open an address for it that only your devices can reach:
+   `tailscale serve --bg --set-path /rides http://127.0.0.1:8766`
+4. In the app, tap **Send to PC** and type the address `tailscale serve status` shows,
+   ending in `/rides/`.
+
+**Export rides** makes one file with every ride and opens the share sheet, for when the
+PC can't be reached.
 
 ## License
 
