@@ -86,6 +86,35 @@ struct RideStoreTests {
         #expect(GPSPoint(fix(horizontalAccuracy: -1)) == nil)
     }
 
+    /// Run on a real file, because a database in memory has no second file to miss rows in.
+    @Test func anExportIsOneFileWithEveryRow() async throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent("ExportTests-\(UUID().uuidString)")
+        let exports = folder.appendingPathComponent("exports")
+        try files.createDirectory(at: exports, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: folder) }
+
+        let store = try RideStore(DatabasePool(path: folder.appendingPathComponent("rides.sqlite").path))
+        let ride = try store.startRide(at: 1000, device: "Test", mount: "desk", motionHz: 100, battery: 0.8)
+        try store.save(readings(at: [1010, 1020]), gaps: [], to: ride, battery: nil)
+        try store.stop(ride, at: 1030, gaps: [], battery: nil)
+
+        let file = exports.appendingPathComponent("copy.sqlite")
+        try await store.export(to: file)
+        #expect(try files.contentsOfDirectory(atPath: exports.path) == ["copy.sqlite"])
+
+        let copy = try DatabaseQueue(path: file.path)
+        for table in ["ride", "gps_point", "motion_sample", "pressure_sample", "ride_event"] {
+            let original = try rows(of: table, in: store.writer)
+            #expect(!original.isEmpty)
+            #expect(try rows(of: table, in: copy) == original)
+        }
+    }
+
+    private func rows(of table: String, in database: any DatabaseReader) throws -> [Row] {
+        try database.read { db in try Row.fetchAll(db, sql: "SELECT * FROM \(table)") }
+    }
+
     private func readings(at times: [Int]) -> Readings {
         var readings = Readings()
         for time in times {

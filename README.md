@@ -10,8 +10,9 @@ and reports every gap when a ride ends.
 
 ## Where it stands
 
-Early building. The app records a ride and sums it up when you stop. Next come tests on
-real rides, first of all with the phone locked, then distance and export.
+Early building. The app records a ride, sums it up when you stop, and exports every ride
+as one database file. Next come tests on real rides, first of all with the phone locked,
+then distance.
 
 ## Layout
 

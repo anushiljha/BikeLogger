@@ -27,7 +27,7 @@ struct RideView: View {
                     Text("Location is off, so a ride can't be recorded. Turn it on in Settings.")
                         .foregroundStyle(.red)
                 }
-                button
+                buttons
             }
             .multilineTextAlignment(.center)
             .padding()
@@ -35,6 +35,7 @@ struct RideView: View {
         .confirmationDialog("Stop this ride?", isPresented: $confirmingStop, titleVisibility: .visible) {
             Button("Stop ride", role: .destructive) { recorder.stop() }
         }
+        .shareSheet(for: recorder.exportedFile) { recorder.shareSheetClosed() }
         .onChange(of: scenePhase, initial: true) {
             if scenePhase == .active { recorder.appOpened() }
         }
@@ -77,17 +78,24 @@ struct RideView: View {
         }
     }
 
-    private var button: some View {
-        Group {
+    private var buttons: some View {
+        VStack(spacing: 16) {
             if recorder.ride == nil {
+                Button(recorder.isExporting ? "Preparing the file" : "Export rides") {
+                    Task { await recorder.exportRides() }
+                }
+                .buttonStyle(.bordered)
+                .disabled(recorder.isExporting)
+                // A new ride can't be saved until the copy is finished.
                 Button("Start ride") { recorder.start() }
-                    .disabled(!recorder.canUseLocation)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!recorder.canUseLocation || recorder.isExporting)
             } else {
                 Button("Stop ride") { confirmingStop = true }
+                    .buttonStyle(.borderedProminent)
                     .tint(.red)
             }
         }
-        .buttonStyle(.borderedProminent)
         .controlSize(.extraLarge)
     }
 }

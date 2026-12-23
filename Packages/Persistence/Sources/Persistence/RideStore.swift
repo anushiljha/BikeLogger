@@ -124,6 +124,14 @@ public struct RideStore: Sendable {
         }
     }
 
+    // MARK: Export
+
+    /// Writes every ride to a new file at `url`. SQLite makes the copy, so it includes the
+    /// newest rows, which can still be in a second file beside the database.
+    public func export(to url: URL) async throws {
+        try await writer.vacuum(into: url.path)
+    }
+
     // MARK: Events
 
     private func addGaps(_ gaps: [Gap], to ride: Ride, battery: Double?, in db: Database) throws {

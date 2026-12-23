@@ -13,6 +13,9 @@ final class RideRecorder {
     private(set) var coverage: RideCoverage?
     private(set) var gpsCount = 0
     private(set) var problem: String?
+    private(set) var isExporting = false
+    /// The copy of the rides that the share sheet is showing.
+    private(set) var exportedFile: URL?
 
     private var sensorsStarted = 0
     private var saving: Task<Void, Never>?
@@ -80,6 +83,33 @@ final class RideRecorder {
             coverage = finished
             self.ride = nil
         }
+    }
+
+    /// Copies every ride into one file and opens the share sheet with it.
+    func exportRides() async {
+        guard !isExporting else { return }
+        isExporting = true
+        defer { isExporting = false }
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent("Export", isDirectory: true)
+        // "BikeLogger-2027-01-05.sqlite"
+        let day = Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+        let file = folder.appendingPathComponent("BikeLogger-\(day).sqlite")
+        do {
+            // The last copy goes now, not when its share sheet closed, since the app it was
+            // sent to may still have been reading it.
+            try? files.removeItem(at: folder)
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            try await store.export(to: file)
+            exportedFile = file
+            problem = nil
+        } catch {
+            problem = "Couldn't export the rides. \(error.localizedDescription)"
+        }
+    }
+
+    func shareSheetClosed() {
+        exportedFile = nil
     }
 
     private func record(_ ride: Ride, coverage: RideCoverage, gpsCount: Int) {
