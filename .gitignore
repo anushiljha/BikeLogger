@@ -9,6 +9,7 @@ build/
 .build/
 .swiftpm/
 xcuserdata/
+__pycache__/
 *.xcuserstate
 
 # Your signing team, and package pins Xcode writes on the Mac

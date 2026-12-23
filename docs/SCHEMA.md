@@ -71,14 +71,15 @@ An hour of motion at 100 readings a second takes about 39 MB.
 
 ## Reading it in pandas
 
-**Export rides** in the app makes one file with every ride, named after the day.
+On the PC, each ride is a file of its own with these same tables, named after when it
+started, in UTC. **Export rides** in the app makes one file with every ride instead.
 
 ```python
 import sqlite3
 import pandas as pd
 
-db = sqlite3.connect("BikeLogger-2027-01-05.sqlite")
-motion = pd.read_sql("SELECT * FROM motion_sample WHERE ride_id = 1 ORDER BY t_ms", db)
+db = sqlite3.connect("BikeLogger-2027-01-05T181502Z.sqlite")
+motion = pd.read_sql("SELECT * FROM motion_sample ORDER BY t_ms", db)
 motion["time"] = pd.to_datetime(motion["t_ms"], unit="ms", utc=True)
 ```
 

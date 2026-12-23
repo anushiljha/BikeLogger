@@ -132,6 +132,35 @@ public struct RideStore: Sendable {
         try await writer.vacuum(into: url.path)
     }
 
+    /// The rides that were stopped, oldest first.
+    public func finishedRides() throws -> [Ride] {
+        try writer.read { db in
+            try Row.fetchAll(db, sql: "SELECT id, start_ms FROM ride WHERE end_ms IS NOT NULL ORDER BY start_ms")
+                .map { Ride(id: $0["id"], start: $0["start_ms"]) }
+        }
+    }
+
+    /// Writes one ride to a new file at `url`, in the same tables. The new file reads from
+    /// this database, so a ride that's being recorded can still be saved meanwhile.
+    public func export(_ ride: Ride, to url: URL) async throws {
+        let copy = try DatabaseQueue(path: url.path)
+        try await copy.writeWithoutTransaction { [path = writer.path] db in
+            try db.execute(sql: "ATTACH DATABASE ? AS phone", arguments: [path])
+            try db.inTransaction {
+                try db.execute(sql: Migration1.sql)
+                try db.execute(sql: "INSERT INTO ride SELECT * FROM phone.ride WHERE id = ?", arguments: [ride.id])
+                for table in ["gps_point", "motion_sample", "pressure_sample", "ride_event"] {
+                    try db.execute(
+                        sql: "INSERT INTO \(table) SELECT * FROM phone.\(table) WHERE ride_id = ?", arguments: [ride.id]
+                    )
+                }
+                return .commit
+            }
+            try db.execute(sql: "DETACH DATABASE phone")
+        }
+        try copy.close()
+    }
+
     // MARK: Events
 
     private func addGaps(_ gaps: [Gap], to ride: Ride, battery: Double?, in db: Database) throws {

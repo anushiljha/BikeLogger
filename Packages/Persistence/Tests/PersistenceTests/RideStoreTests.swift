@@ -88,27 +88,71 @@ struct RideStoreTests {
 
     /// Run on a real file, because a database in memory has no second file to miss rows in.
     @Test func anExportIsOneFileWithEveryRow() async throws {
-        let files = FileManager.default
-        let folder = files.temporaryDirectory.appendingPathComponent("ExportTests-\(UUID().uuidString)")
-        let exports = folder.appendingPathComponent("exports")
-        try files.createDirectory(at: exports, withIntermediateDirectories: true)
-        defer { try? files.removeItem(at: folder) }
+        let folder = try ExportFolder()
+        defer { folder.delete() }
+        let store = try RideStore(DatabasePool(path: folder.database.path))
+        try recordRide(in: store, at: 1000)
 
-        let store = try RideStore(DatabasePool(path: folder.appendingPathComponent("rides.sqlite").path))
-        let ride = try store.startRide(at: 1000, device: "Test", mount: "desk", motionHz: 100, battery: 0.8)
-        try store.save(readings(at: [1010, 1020]), gaps: [], to: ride, battery: nil)
-        try store.stop(ride, at: 1030, gaps: [], battery: nil)
-
-        let file = exports.appendingPathComponent("copy.sqlite")
-        try await store.export(to: file)
-        #expect(try files.contentsOfDirectory(atPath: exports.path) == ["copy.sqlite"])
-
-        let copy = try DatabaseQueue(path: file.path)
-        for table in ["ride", "gps_point", "motion_sample", "pressure_sample", "ride_event"] {
+        try await store.export(to: folder.copy)
+        #expect(try folder.copies() == ["copy.sqlite"])
+        let copy = try DatabaseQueue(path: folder.copy.path)
+        for table in tables {
             let original = try rows(of: table, in: store.writer)
             #expect(!original.isEmpty)
             #expect(try rows(of: table, in: copy) == original)
         }
+    }
+
+    @Test func aRidesOwnFileHasAllOfItAndNoOtherRide() async throws {
+        let folder = try ExportFolder()
+        defer { folder.delete() }
+        let store = try RideStore(DatabasePool(path: folder.database.path))
+        try recordRide(in: store, at: 1000)
+        let ride = try recordRide(in: store, at: 2000)
+        let open = try store.startRide(at: 3000, device: "Test", mount: "desk", motionHz: 100, battery: nil)
+        try store.save(readings(at: [3010]), gaps: [], to: open, battery: nil)
+        #expect(try store.finishedRides().map(\.start) == [1000, 2000])
+
+        try await store.export(ride, to: folder.copy)
+        #expect(try folder.copies() == ["copy.sqlite"])
+        let copy = try DatabaseQueue(path: folder.copy.path)
+        for table in tables {
+            let id = table == "ride" ? "id" : "ride_id"
+            let original = try rows(of: table, in: store.writer).filter { $0[id] == ride.id }
+            #expect(!original.isEmpty)
+            #expect(try rows(of: table, in: copy) == original)
+        }
+    }
+
+    private let tables = ["ride", "gps_point", "motion_sample", "pressure_sample", "ride_event"]
+
+    /// A folder on disk for a database, and another beside it for the copy.
+    private struct ExportFolder {
+        private let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ExportTests-\(UUID().uuidString)")
+        private var copyFolder: URL { folder.appendingPathComponent("copies") }
+        var database: URL { folder.appendingPathComponent("rides.sqlite") }
+        var copy: URL { copyFolder.appendingPathComponent("copy.sqlite") }
+
+        init() throws {
+            try FileManager.default.createDirectory(at: copyFolder, withIntermediateDirectories: true)
+        }
+
+        func copies() throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: copyFolder.path)
+        }
+
+        func delete() {
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
+
+    @discardableResult
+    private func recordRide(in store: RideStore, at time: Int) throws -> Ride {
+        let ride = try store.startRide(at: time, device: "Test", mount: "desk", motionHz: 100, battery: 0.8)
+        try store.save(readings(at: [time + 10, time + 20]), gaps: [], to: ride, battery: nil)
+        try store.stop(ride, at: time + 30, gaps: [], battery: nil)
+        return ride
     }
 
     private func rows(of table: String, in database: any DatabaseReader) throws -> [Row] {

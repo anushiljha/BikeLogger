@@ -1,0 +1,84 @@
+import Observation
+import Persistence
+import RideCore
+import UIKit
+
+/// Sends finished rides to your PC. The PC says which ones it has, so nothing is kept here
+/// about what was sent, and a ride that couldn't go is caught the next time.
+@Observable
+final class RideSender {
+    /// The PC's address, once it has worked. Nil until then, and nothing is sent by itself.
+    private(set) var address = UserDefaults.standard.string(forKey: "pcAddress")
+    private(set) var isSending = false
+    private(set) var allSent = false
+    private(set) var problem: String?
+
+    private let store: RideStore
+
+    init(store: RideStore) {
+        self.store = store
+    }
+
+    /// Sends every ride the PC doesn't have, to the address in use or to a newly typed one.
+    func send(to typed: String? = nil) async {
+        guard !isSending, let typed = typed ?? address else { return }
+        guard let pc = RidePC(typed: typed) else {
+            problem = "That isn't an https address, such as https://pc.example.ts.net/rides/."
+            return
+        }
+        isSending = true
+        allSent = false
+        problem = nil
+        let time = BackgroundTime()
+        defer {
+            time.end()
+            isSending = false
+        }
+        do {
+            var there = try await pc.rides()
+            address = pc.address.absoluteString
+            UserDefaults.standard.set(address, forKey: "pcAddress")
+            // Asked again after each one, since another ride can end while this one goes.
+            while let ride = try store.finishedRides().first(where: { !there.contains(rideFileName(start: $0.start)) }) {
+                let name = rideFileName(start: ride.start)
+                try await send(ride, as: name, to: pc)
+                there.insert(name)
+            }
+            allSent = true
+        } catch let found as RidePC.Problem {
+            problem = found.sentence
+        } catch {
+            problem = "Couldn't read the rides on this phone. \(error.localizedDescription)"
+        }
+    }
+
+    private func send(_ ride: Ride, as name: String, to pc: RidePC) async throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent("Sending", isDirectory: true)
+        // Left by an app that was closed in the middle of one.
+        try? files.removeItem(at: folder)
+        defer { try? files.removeItem(at: folder) }
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent(name)
+        try await store.export(ride, to: file)
+        try await pc.send(file, as: name)
+    }
+}
+
+/// The few more seconds iOS gives an app that has just left the screen. An app that keeps
+/// them past the limit is closed, so they end as soon as the work does.
+private final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init() {
+        id = UIApplication.shared.beginBackgroundTask(withName: "Send rides") { [weak self] in
+            self?.end()
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
