@@ -1,0 +1,31 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ride-core:
+    name: Ride logic
+    runs-on: ubuntu-latest
+    container: swift:6.4.4-noble
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test --package-path Packages/RideCore -Xswiftc -warnings-as-errors
+
+  ios-app:
+    name: iPhone app
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: >-
+          xcodebuild build -quiet
+          -project ios/BikeLogger.xcodeproj
+          -scheme BikeLogger
+          -destination "generic/platform=iOS Simulator"
+          CODE_SIGNING_ALLOWED=NO

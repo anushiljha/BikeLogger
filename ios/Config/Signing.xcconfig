@@ -1,0 +1,10 @@
+// Signing for installs on your own iPhone.
+//
+// Xcode needs your Apple development team ID. Put it in a file named
+// Local.xcconfig next to this one, with a single line:
+//
+//     DEVELOPMENT_TEAM = ABCDE12345
+//
+// Local.xcconfig is ignored by git, so the ID never reaches the public repo.
+
+#include? "Local.xcconfig"
