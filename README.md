@@ -10,18 +10,22 @@ and reports every gap when a ride ends.
 
 ## Where it stands
 
-Early building. The app opens and shows an empty clock; recording comes next.
+Early building. The app records a ride and sums it up when you stop. Next come tests on
+real rides, first of all with the phone locked, then distance and export.
 
 ## Layout
 
 - `Packages/RideCore`: the ride logic in plain Swift, with its tests. It builds on
   Windows, Linux and macOS.
+- `Packages/Persistence`: the rides, in SQLite through GRDB. It needs a Mac. The tables are
+  drawn in [the schema](docs/SCHEMA.md).
 - `ios/`: the app, in SwiftUI for iOS 26.
 
 ## Running the checks
 
 ```
 swift test --package-path Packages/RideCore
+swift test --package-path Packages/Persistence  # Mac only
 ```
 
 The app itself builds on a Mac with Xcode 26 or later. Both run on every pull

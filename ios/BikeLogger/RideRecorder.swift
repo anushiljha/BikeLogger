@@ -1,0 +1,136 @@
+import Observation
+import Persistence
+import RideCore
+import UIKit
+
+/// Runs a ride: turns the sensors on, saves what they collected every 5 seconds, and
+/// knows how much of the ride has really been saved.
+@Observable
+final class RideRecorder {
+    /// The ride being recorded, if any.
+    private(set) var ride: Ride?
+    /// What has been saved of this ride, or of the last one once it's stopped.
+    private(set) var coverage: RideCoverage?
+    private(set) var gpsCount = 0
+    private(set) var problem: String?
+
+    private var sensorsStarted = 0
+    private var saving: Task<Void, Never>?
+    private let store: RideStore
+    private let sensors = RideSensors()
+
+    init(store: RideStore) {
+        self.store = store
+        UIDevice.current.isBatteryMonitoringEnabled = true
+    }
+
+    var status: RideStatus {
+        guard ride != nil, let coverage else { return .notRecording }
+        return rideStatus(now: now, sensorsStarted: sensorsStarted, lastSaved: coverage.end)
+    }
+
+    /// In m/s, or nil when the last fix is too old to trust.
+    var speed: Double? {
+        guard let fix = sensors.lastFix, now - fix.time <= 5000 else { return nil }
+        return fix.speed
+    }
+
+    var canUseLocation: Bool { sensors.locationPermission == .authorizedWhenInUse }
+    var locationIsOff: Bool { [.denied, .restricted].contains(sensors.locationPermission) }
+
+    /// Called whenever the app comes on screen. A ride that is still open in the database
+    /// but not running here was cut off, so it carries on.
+    func appOpened() {
+        sensors.askForLocation()
+        guard ride == nil else { return }
+        attempt("pick up the last ride") {
+            guard let open = try store.openRide() else { return }
+            let times = try store.motionTimes(of: open)
+            let soFar = RideCoverage(start: open.start, end: times.last ?? open.start, readings: times)
+            let gpsSoFar = try store.gpsCount(of: open)
+            try store.resume(open, at: now, battery: battery)
+            record(open, coverage: soFar, gpsCount: gpsSoFar)
+        }
+    }
+
+    func start() {
+        attempt("start the ride") {
+            let time = now
+            let ride = try store.startRide(
+                at: time, device: "iPhone 17 Pro", mount: "handlebar",
+                motionHz: RideSensors.motionHz, battery: battery
+            )
+            record(ride, coverage: RideCoverage(start: time, end: time, readings: []), gpsCount: 0)
+        }
+    }
+
+    /// If anything can't be saved, the ride stays open and nothing is thrown away.
+    func stop() {
+        attempt("stop the ride") {
+            guard let ride, var finished = coverage else { return }
+            finished = try saveReadings(to: ride, after: finished)
+            let gapsSaved = finished.gaps.count
+            let time = now
+            finished.advance(to: time)
+            try store.stop(
+                ride, at: time, gaps: Array(finished.gaps.dropFirst(gapsSaved)), battery: battery
+            )
+            saving?.cancel()
+            sensors.stop()
+            coverage = finished
+            self.ride = nil
+        }
+    }
+
+    private func record(_ ride: Ride, coverage: RideCoverage, gpsCount: Int) {
+        self.ride = ride
+        self.coverage = coverage
+        self.gpsCount = gpsCount
+        sensorsStarted = now
+        sensors.start(at: sensorsStarted)
+        saving = Task { [weak self] in
+            while (try? await Task.sleep(for: .seconds(5))) != nil {
+                self?.saveSoFar()
+            }
+        }
+    }
+
+    private func saveSoFar() {
+        attempt("save the last readings") {
+            guard let ride, let coverage else { return }
+            _ = try saveReadings(to: ride, after: coverage)
+        }
+    }
+
+    /// Readings that couldn't be saved stay with the sensors for the next try.
+    private func saveReadings(to ride: Ride, after coverage: RideCoverage) throws -> RideCoverage {
+        let readings = sensors.readings
+        var next = coverage
+        for sample in readings.motion {
+            next.advance(to: sample.time)
+        }
+        try store.save(
+            readings, gaps: Array(next.gaps.dropFirst(coverage.gaps.count)), to: ride, battery: battery
+        )
+        sensors.readings = Readings()
+        gpsCount += readings.gps.count
+        self.coverage = next
+        return next
+    }
+
+    private func attempt(_ task: String, _ work: () throws -> Void) {
+        do {
+            try work()
+            problem = nil
+        } catch {
+            problem = "Couldn't \(task). \(error.localizedDescription)"
+        }
+    }
+
+    private var now: Int { Int(Date.now.timeIntervalSince1970 * 1000) }
+
+    private var battery: Double? {
+        let level = Double(UIDevice.current.batteryLevel)
+        return level >= 0 ? level : nil
+    }
+}

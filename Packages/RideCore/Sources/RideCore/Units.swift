@@ -1,0 +1,12 @@
+// The iPhone's units, turned into the ones the Galaxy S4 used, so old and new rides
+// can be compared.
+
+/// iOS reports acceleration in g, with the opposite sign to Android. In m/s², a phone
+/// lying face up reads about +9.81 on z.
+public func metersPerSecondSquared(fromG g: Double) -> Double {
+    g * -9.80665
+}
+
+public func hectopascals(fromKilopascals kilopascals: Double) -> Double {
+    kilopascals * 10
+}
