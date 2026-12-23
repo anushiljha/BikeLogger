@@ -1,0 +1,33 @@
+# Operating systems
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Xcode and Swift build output
+DerivedData/
+build/
+.build/
+.swiftpm/
+xcuserdata/
+*.xcuserstate
+
+# Your signing team, and package pins Xcode writes on the Mac
+ios/Config/Local.xcconfig
+ios/BikeLogger.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+
+# Secrets and signing files
+.env
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+
+# Rides and maps show where someone lives, so they never go in here
+rides/
+exports/
+*.csv
+*.gpx
+*.db
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
