@@ -1,4 +1,4 @@
-@testable import RideCore
+import RideCore
 import Testing
 
 @Test("A steady ride has no gaps")
@@ -36,4 +36,15 @@ func noReadings() {
     let ride = RideCoverage(start: 0, end: 60_000, readings: [])
     #expect(ride.recorded == 0)
     #expect(ride.longestGap == 60_000)
+}
+
+@Test("Adding readings as they come gives the same answer as all at once")
+func growingRide() {
+    let readings = [0, 500, 3000, 3500, 9000]
+    var ride = RideCoverage(start: 0, end: 0, readings: [])
+    for time in readings {
+        ride.advance(to: time)
+    }
+    ride.advance(to: 10_500)
+    #expect(ride == RideCoverage(start: 0, end: 10_500, readings: readings))
 }

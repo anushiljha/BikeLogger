@@ -1,0 +1,115 @@
+import CoreLocation
+import GRDB
+import RideCore
+import Testing
+@testable import Persistence
+
+struct RideStoreTests {
+    let store: RideStore
+    let ride: Ride
+
+    init() throws {
+        store = try RideStore.inMemory()
+        ride = try store.startRide(at: 1000, device: "Test", mount: "desk", motionHz: 100, battery: 0.8)
+    }
+
+    @Test func onlyOneRideCanBeOpen() throws {
+        #expect(throws: DatabaseError.self) {
+            try store.startRide(at: 2000, device: "Test", mount: "desk", motionHz: 100, battery: nil)
+        }
+        #expect(try store.openRide() == ride)
+
+        try store.stop(ride, at: 3000, gaps: [], battery: nil)
+        #expect(try store.openRide() == nil)
+        _ = try store.startRide(at: 4000, device: "Test", mount: "desk", motionHz: 100, battery: nil)
+    }
+
+    @Test func readingsComeBackInOrder() throws {
+        try store.save(readings(at: [1010, 1020]), gaps: [], to: ride, battery: nil)
+        try store.save(readings(at: [1030]), gaps: [], to: ride, battery: nil)
+        #expect(try store.motionTimes(of: ride) == [1010, 1020, 1030])
+        #expect(try store.gpsCount(of: ride) == 3)
+    }
+
+    /// The phone's clock can step back a little. That must not cost the whole save.
+    @Test func aRepeatedMillisecondKeepsTheRest() throws {
+        try store.save(readings(at: [1010, 1020]), gaps: [], to: ride, battery: nil)
+        try store.save(readings(at: [1020, 1030]), gaps: [], to: ride, battery: nil)
+        #expect(try store.motionTimes(of: ride) == [1010, 1020, 1030])
+    }
+
+    @Test func valuesLandInTheirOwnColumns() throws {
+        try store.save(readings(at: [1010]), gaps: [], to: ride, battery: nil)
+        try store.writer.read { db in
+            let motion = try #require(try Row.fetchOne(db, sql: "SELECT * FROM motion_sample"))
+            let columns = [
+                "accel_x", "accel_y", "accel_z", "gravity_x", "gravity_y", "gravity_z",
+                "rotation_x", "rotation_y", "rotation_z",
+            ]
+            #expect(columns.map { motion[$0] as Double } == [1, 2, 3, 4, 5, 6, 7, 8, 9])
+
+            let gps = try #require(try Row.fetchOne(db, sql: "SELECT * FROM gps_point"))
+            #expect(gps["lat"] == 10.0)
+            #expect(gps["lon"] == 20.0)
+            #expect(gps["accuracy_m"] == 5.0)
+            #expect(gps["speed_mps"] == 6.0)
+            #expect(gps["speed_accuracy_mps"] == 0.5)
+            #expect(gps["altitude_m"] == 250.0)
+            #expect(gps["altitude_accuracy_m"] == 3.0)
+            #expect(gps["course_deg"] == 90.0)
+            #expect(gps["course_accuracy_deg"] == 2.0)
+
+            #expect(try Double.fetchOne(db, sql: "SELECT pressure_hpa FROM pressure_sample") == 990)
+        }
+    }
+
+    @Test func eventsTellTheRidesStory() throws {
+        try store.save(readings(at: [5000]), gaps: [Gap(start: 1000, end: 5000)], to: ride, battery: 0.79)
+        try store.resume(ride, at: 9000, battery: nil)
+        try store.stop(ride, at: 20_000, gaps: [Gap(start: 5000, end: 20_000)], battery: 0.7)
+        let events = try store.writer.read { db in
+            try Row.fetchAll(db, sql: "SELECT t_ms, kind, gap_ms, battery FROM ride_event ORDER BY id").map {
+                "\($0["t_ms"] as Int) \($0["kind"] as String) \($0["gap_ms"] as Int? ?? 0) \($0["battery"] as Double? ?? -1)"
+            }
+        }
+        #expect(events == [
+            "1000 start 0 0.8", "1000 gap 4000 0.79", "9000 resume 0 -1.0", "5000 gap 15000 0.7", "20000 stop 0 0.7",
+        ])
+    }
+
+    @Test func whatTheGPSDoesNotKnowIsNil() throws {
+        let point = try #require(GPSPoint(fix(speed: -1, course: -1, verticalAccuracy: -1)))
+        #expect(point.speed == nil)
+        #expect(point.course == nil)
+        #expect(point.altitude == nil)
+        #expect(point.altitudeAccuracy == nil)
+        #expect(GPSPoint(fix(horizontalAccuracy: -1)) == nil)
+    }
+
+    private func readings(at times: [Int]) -> Readings {
+        var readings = Readings()
+        for time in times {
+            readings.motion.append(MotionSample(
+                time: time,
+                acceleration: .init(x: 1, y: 2, z: 3),
+                gravity: .init(x: 4, y: 5, z: 6),
+                rotation: .init(x: 7, y: 8, z: 9)
+            ))
+            readings.gps.append(GPSPoint(fix(at: time))!)
+            readings.pressure.append(PressureSample(time: time, hectopascals: 990))
+        }
+        return readings
+    }
+
+    private func fix(
+        at time: Int = 1000, speed: Double = 6, course: Double = 90,
+        horizontalAccuracy: Double = 5, verticalAccuracy: Double = 3
+    ) -> CLLocation {
+        CLLocation(
+            coordinate: CLLocationCoordinate2D(latitude: 10, longitude: 20),
+            altitude: 250, horizontalAccuracy: horizontalAccuracy, verticalAccuracy: verticalAccuracy,
+            course: course, courseAccuracy: 2, speed: speed, speedAccuracy: 0.5,
+            timestamp: Date(timeIntervalSince1970: Double(time) / 1000)
+        )
+    }
+}

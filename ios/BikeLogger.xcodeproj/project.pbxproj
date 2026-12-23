@@ -8,11 +8,13 @@
 
 /* Begin PBXBuildFile section */
 		B1CE10000000000000000019 /* RideCore in Frameworks */ = {isa = PBXBuildFile; productRef = B1CE10000000000000000015 /* RideCore */; };
+		B1CE1000000000000000001A /* Persistence in Frameworks */ = {isa = PBXBuildFile; productRef = B1CE10000000000000000016 /* Persistence */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		B1CE10000000000000000004 /* BikeLogger.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BikeLogger.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B1CE10000000000000000007 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		B1CE10000000000000000017 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -29,6 +31,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B1CE10000000000000000019 /* RideCore in Frameworks */,
+				B1CE1000000000000000001A /* Persistence in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -47,6 +50,7 @@
 		B1CE10000000000000000006 /* Config */ = {
 			isa = PBXGroup;
 			children = (
+				B1CE10000000000000000017 /* Info.plist */,
 				B1CE10000000000000000007 /* Signing.xcconfig */,
 			);
 			path = Config;
@@ -81,6 +85,7 @@
 			name = BikeLogger;
 			packageProductDependencies = (
 				B1CE10000000000000000015 /* RideCore */,
+				B1CE10000000000000000016 /* Persistence */,
 			);
 			productName = BikeLogger;
 			productReference = B1CE10000000000000000004 /* BikeLogger.app */;
@@ -112,6 +117,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				B1CE10000000000000000012 /* XCLocalSwiftPackageReference "../Packages/RideCore" */,
+				B1CE10000000000000000013 /* XCLocalSwiftPackageReference "../Packages/Persistence" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = B1CE10000000000000000003 /* Products */;
@@ -196,6 +202,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = BikeLogger;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -229,6 +236,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = BikeLogger;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -282,6 +290,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../Packages/RideCore;
 		};
+		B1CE10000000000000000013 /* XCLocalSwiftPackageReference "../Packages/Persistence" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Packages/Persistence;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -289,6 +301,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = B1CE10000000000000000012 /* XCLocalSwiftPackageReference "../Packages/RideCore" */;
 			productName = RideCore;
+		};
+		B1CE10000000000000000016 /* Persistence */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B1CE10000000000000000013 /* XCLocalSwiftPackageReference "../Packages/Persistence" */;
+			productName = Persistence;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
