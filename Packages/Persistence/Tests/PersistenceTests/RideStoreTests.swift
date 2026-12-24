@@ -77,10 +77,13 @@ struct RideStoreTests {
             let store = try RideStore.inMemory()
             let ride = try store.startRide(at: 0, device: "Test", mount: "desk", motionHz: 100, battery: nil)
             try store.writer.write { try $0.execute(sql: "UPDATE ride SET motion_scale = ?", arguments: [scale]) }
-            try store.save(motion(at: Array(1...20_000), reading: 7.123456789), gaps: [], to: ride, battery: nil)
+            let times = (1...20_000).map { 1_800_000_000_000 + $0 * 10 }
+            try store.save(motion(at: times, reading: 2.123456789), gaps: [], to: ride, battery: nil)
             return try store.writer.read { try Int.fetchOne($0, sql: "PRAGMA page_count")! }
         }
-        #expect(try size(scale: RideStore.motionScale) * 2 < size(scale: 1))
+        let whole = try size(scale: RideStore.motionScale)
+        let asMeasured = try size(scale: 1)
+        #expect(whole * 2 < asMeasured)
     }
 
     /// The app can be updated in the middle of a ride, which then has to carry on as it began.
