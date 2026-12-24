@@ -65,10 +65,10 @@ struct RideStoreTests {
 
     @Test func newRidesStoreMotionAsWholeNumbers() throws {
         try store.save(motion(at: [1010], reading: -9.80665), gaps: [], to: ride, battery: nil)
-        try store.writer.read { db in
-            #expect(try Int.fetchOne(db, sql: "SELECT motion_scale FROM ride") == 10_000)
-            #expect(try Double.fetchOne(db, sql: "SELECT gravity_z FROM motion_sample") == -98_067)
-        }
+        let scale = try store.writer.read { try Int.fetchOne($0, sql: "SELECT motion_scale FROM ride") }
+        let gravity = try store.writer.read { try Double.fetchOne($0, sql: "SELECT gravity_z FROM motion_sample") }
+        #expect(scale == 10_000)
+        #expect(gravity == -98_067)
     }
 
     /// The reason for the whole numbers. SQLite does the packing, so this checks Apple's own.
@@ -99,10 +99,10 @@ struct RideStoreTests {
         let store = try RideStore(old)
         let ride = try #require(try store.openRide())
         try store.save(motion(at: [1020], reading: 9.87654321), gaps: [], to: ride, battery: nil)
-        try store.writer.read { db in
-            #expect(try Int.fetchOne(db, sql: "SELECT motion_scale FROM ride") == 1)
-            #expect(try Double.fetchAll(db, sql: "SELECT accel_x FROM motion_sample") == [1.23456789, 9.87654321])
-        }
+        let scale = try store.writer.read { try Int.fetchOne($0, sql: "SELECT motion_scale FROM ride") }
+        let saved = try store.writer.read { try Double.fetchAll($0, sql: "SELECT accel_x FROM motion_sample") }
+        #expect(scale == 1)
+        #expect(saved == [1.23456789, 9.87654321])
     }
 
     @Test func eventsTellTheRidesStory() throws {
