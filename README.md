@@ -10,9 +10,9 @@ and reports every gap when a ride ends.
 
 ## Where it stands
 
-Early building. The app records a ride, sums it up when you stop, and sends it to your own
-PC over a private network. Next come tests on real rides, first of all with the phone
-locked, then distance.
+Early building. The app records a ride, sounds an alert if recording stops, sums the ride up
+when you stop, and sends it to your own PC over a private network. Next come tests on real
+rides, first of all with the phone locked, then distance.
 
 ## Layout
 
