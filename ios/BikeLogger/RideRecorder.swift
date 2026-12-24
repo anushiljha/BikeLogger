@@ -21,6 +21,7 @@ final class RideRecorder {
     private var saving: Task<Void, Never>?
     private let store: RideStore
     private let sensors = RideSensors()
+    private let alert = RecordingAlert()
 
     init(store: RideStore) {
         self.store = store
@@ -64,6 +65,7 @@ final class RideRecorder {
                 motionHz: RideSensors.motionHz, battery: battery
             )
             record(ride, coverage: RideCoverage(start: time, end: time, readings: []), gpsCount: 0)
+            alert.askPermission()
         }
     }
 
@@ -80,6 +82,7 @@ final class RideRecorder {
             )
             saving?.cancel()
             sensors.stop()
+            alert.cancel()
             coverage = finished
             self.ride = nil
         }
@@ -118,6 +121,9 @@ final class RideRecorder {
         self.gpsCount = gpsCount
         sensorsStarted = now
         sensors.start(at: sensorsStarted)
+        // A resumed ride can still have the alert that said it stopped.
+        alert.cancel()
+        alert.pushBack()
         saving = Task { [weak self] in
             while (try? await Task.sleep(for: .seconds(5))) != nil {
                 self?.saveSoFar()
@@ -128,7 +134,10 @@ final class RideRecorder {
     private func saveSoFar() {
         attempt("save the last readings") {
             guard let ride, let coverage else { return }
-            _ = try saveReadings(to: ride, after: coverage)
+            // Only new motion readings count, the same proof the clock goes by.
+            if try saveReadings(to: ride, after: coverage).end > coverage.end {
+                alert.pushBack()
+            }
         }
     }
 
