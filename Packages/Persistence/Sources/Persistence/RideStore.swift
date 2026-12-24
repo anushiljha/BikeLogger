@@ -10,6 +10,11 @@ public struct Ride: Equatable, Sendable {
 /// The rides on this phone, in one SQLite file. Only this package talks to it. Times are
 /// in milliseconds since 1970, and `battery` is nil when the phone doesn't know it.
 public struct RideStore: Sendable {
+    /// New rides store motion as whole numbers, this many to one m/s² or radian per second.
+    /// SQLite keeps those in 2 or 3 bytes each instead of 8. The rounding, 0.00005 at most,
+    /// is far below the noise of the sensors themselves.
+    static let motionScale = 10_000
+
     let writer: any DatabaseWriter
 
     init(_ writer: any DatabaseWriter) throws {
@@ -17,6 +22,9 @@ public struct RideStore: Sendable {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1") { db in
             try db.execute(sql: Migration1.sql)
+        }
+        migrator.registerMigration("v2") { db in
+            try db.execute(sql: Migration2.sql)
         }
         try migrator.migrate(writer)
     }
@@ -41,8 +49,8 @@ public struct RideStore: Sendable {
     ) throws -> Ride {
         try writer.write { db in
             try db.execute(
-                sql: "INSERT INTO ride (start_ms, device, mount, motion_hz) VALUES (?, ?, ?, ?)",
-                arguments: [time, device, mount, motionHz]
+                sql: "INSERT INTO ride (start_ms, device, mount, motion_hz, motion_scale) VALUES (?, ?, ?, ?, ?)",
+                arguments: [time, device, mount, motionHz, Self.motionScale]
             )
             let ride = Ride(id: db.lastInsertedRowID, start: time)
             try addEvent("start", at: time, to: ride, battery: battery, in: db)
@@ -78,15 +86,22 @@ public struct RideStore: Sendable {
     /// corrects its clock; the first one stays.
     public func save(_ readings: Readings, gaps: [Gap], to ride: Ride, battery: Double?) throws {
         try writer.write { db in
+            let scale = try Double.fetchOne(
+                db, sql: "SELECT motion_scale FROM ride WHERE id = ?", arguments: [ride.id]
+            )!
+            // A ride that was open during the update carries on unrounded, as it began.
+            func stored(_ value: Double) -> Double {
+                scale == 1 ? value : (value * scale).rounded()
+            }
             let motion = try db.cachedStatement(sql: """
                 INSERT OR IGNORE INTO motion_sample VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
             for sample in readings.motion {
                 try motion.execute(arguments: [
                     ride.id, sample.time,
-                    sample.acceleration.x, sample.acceleration.y, sample.acceleration.z,
-                    sample.gravity.x, sample.gravity.y, sample.gravity.z,
-                    sample.rotation.x, sample.rotation.y, sample.rotation.z,
+                    stored(sample.acceleration.x), stored(sample.acceleration.y), stored(sample.acceleration.z),
+                    stored(sample.gravity.x), stored(sample.gravity.y), stored(sample.gravity.z),
+                    stored(sample.rotation.x), stored(sample.rotation.y), stored(sample.rotation.z),
                 ])
             }
             for point in readings.gps {
@@ -148,6 +163,7 @@ public struct RideStore: Sendable {
             try db.execute(sql: "ATTACH DATABASE ? AS phone", arguments: [path])
             try db.inTransaction {
                 try db.execute(sql: Migration1.sql)
+                try db.execute(sql: Migration2.sql)
                 try db.execute(sql: "INSERT INTO ride SELECT * FROM phone.ride WHERE id = ?", arguments: [ride.id])
                 for table in ["gps_point", "motion_sample", "pressure_sample", "ride_event"] {
                     try db.execute(

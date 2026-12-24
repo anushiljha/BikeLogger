@@ -46,7 +46,7 @@ struct RideStoreTests {
                 "accel_x", "accel_y", "accel_z", "gravity_x", "gravity_y", "gravity_z",
                 "rotation_x", "rotation_y", "rotation_z",
             ]
-            #expect(columns.map { motion[$0] as Double } == [1, 2, 3, 4, 5, 6, 7, 8, 9])
+            #expect(columns.map { (motion[$0] as Double) / 10_000 } == [1, 2, 3, 4, 5, 6, 7, 8, 9])
 
             let gps = try #require(try Row.fetchOne(db, sql: "SELECT * FROM gps_point"))
             #expect(gps["lat"] == 10.0)
@@ -61,6 +61,51 @@ struct RideStoreTests {
 
             #expect(try Double.fetchOne(db, sql: "SELECT pressure_hpa FROM pressure_sample") == 990)
         }
+    }
+
+    @Test func newRidesStoreMotionAsWholeNumbers() throws {
+        try store.save(motion(at: [1010], reading: -9.80665), gaps: [], to: ride, battery: nil)
+        let scale = try store.writer.read { try Int.fetchOne($0, sql: "SELECT motion_scale FROM ride") }
+        let gravity = try store.writer.read { try Double.fetchOne($0, sql: "SELECT gravity_z FROM motion_sample") }
+        #expect(scale == 10_000)
+        #expect(gravity == -98_067)
+    }
+
+    /// The reason for the whole numbers. SQLite does the packing, so this checks Apple's own.
+    @Test func wholeNumbersTakeLessThanHalfTheRoom() throws {
+        func size(scale: Int) throws -> Int {
+            let store = try RideStore.inMemory()
+            let ride = try store.startRide(at: 0, device: "Test", mount: "desk", motionHz: 100, battery: nil)
+            try store.writer.write { try $0.execute(sql: "UPDATE ride SET motion_scale = ?", arguments: [scale]) }
+            let times = (1...20_000).map { 1_800_000_000_000 + $0 * 10 }
+            try store.save(motion(at: times, reading: 2.123456789), gaps: [], to: ride, battery: nil)
+            return try store.writer.read { try Int.fetchOne($0, sql: "PRAGMA page_count")! }
+        }
+        let whole = try size(scale: RideStore.motionScale)
+        let asMeasured = try size(scale: 1)
+        #expect(whole * 2 < asMeasured)
+    }
+
+    /// The app can be updated in the middle of a ride, which then has to carry on as it began.
+    @Test func aRideFromBeforeWholeNumbersKeepsItsOwn() throws {
+        let old = try DatabaseQueue()
+        var firstVersion = DatabaseMigrator()
+        firstVersion.registerMigration("v1") { db in try db.execute(sql: Migration1.sql) }
+        try firstVersion.migrate(old)
+        try old.write { db in
+            try db.execute(sql: """
+                INSERT INTO ride (start_ms, device, mount, motion_hz) VALUES (1000, 'Test', 'desk', 100);
+                INSERT INTO motion_sample VALUES (1, 1010, 1.23456789, 0, 0, 0, 0, 0, 0, 0, 0);
+                """)
+        }
+
+        let store = try RideStore(old)
+        let ride = try #require(try store.openRide())
+        try store.save(motion(at: [1020], reading: 9.87654321), gaps: [], to: ride, battery: nil)
+        let scale = try store.writer.read { try Int.fetchOne($0, sql: "SELECT motion_scale FROM ride") }
+        let saved = try store.writer.read { try Double.fetchAll($0, sql: "SELECT accel_x FROM motion_sample") }
+        #expect(scale == 1)
+        #expect(saved == [1.23456789, 9.87654321])
     }
 
     @Test func eventsTellTheRidesStory() throws {
@@ -157,6 +202,14 @@ struct RideStoreTests {
 
     private func rows(of table: String, in database: any DatabaseReader) throws -> [Row] {
         try database.read { db in try Row.fetchAll(db, sql: "SELECT * FROM \(table)") }
+    }
+
+    /// Motion alone, with the same number on every axis.
+    private func motion(at times: [Int], reading: Double) -> Readings {
+        let axes = MotionSample.Axes(x: reading, y: reading, z: reading)
+        var readings = Readings()
+        readings.motion = times.map { MotionSample(time: $0, acceleration: axes, gravity: axes, rotation: axes) }
+        return readings
     }
 
     private func readings(at times: [Int]) -> Readings {

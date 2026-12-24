@@ -21,14 +21,15 @@ rides, first of all with the phone locked, then distance.
 - `Packages/Persistence`: the rides, in SQLite through GRDB. It needs a Mac. The tables are
   drawn in [the schema](docs/SCHEMA.md).
 - `ios/`: the app, in SwiftUI for iOS 26.
-- `tools/`: the program on the PC that receives the rides, in plain Python.
+- `tools/`: for the PC, in Python. `receive_rides.py` receives the rides, and
+  `read_motion.py` opens a ride's motion in pandas.
 
 ## Running the checks
 
 ```
 swift test --package-path Packages/RideCore
 swift test --package-path Packages/Persistence  # Mac only
-python -m pytest tools
+python -m pytest tools  # needs pandas
 ```
 
 The app itself builds on a Mac with Xcode 26 or later. All of them run on every pull
