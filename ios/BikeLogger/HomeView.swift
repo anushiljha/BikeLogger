@@ -39,7 +39,10 @@ struct HomeView: View {
         let recorded = rides
             .filter { Calendar.current.isDate($0.coverage.startDate, equalTo: .now, toGranularity: .weekOfYear) }
             .reduce(0) { $0 + $1.coverage.recorded }
-        return recorded == 0 ? "No rides yet this week" : "\(clockText(seconds: recorded / 1000)) recorded this week"
+        guard recorded > 0 else { return "No rides yet this week" }
+        // "1 hr, 5 min"
+        let time = Duration.milliseconds(recorded).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+        return "\(time) recorded this week"
     }
 
     private var startButton: some View {
@@ -61,7 +64,6 @@ struct HomeView: View {
         }
         .buttonStyle(.plain)
         .disabled(!canStart)
-        .opacity(canStart ? 1 : 0.3)
     }
 }
 

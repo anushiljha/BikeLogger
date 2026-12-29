@@ -51,16 +51,20 @@ struct SettingsView: View {
                 typedAddress = sender.address ?? typedAddress
                 askingForAddress = true
             } label: {
-                LabeledContent("Address", value: sender.address.flatMap { URL(string: $0)?.host() } ?? "Not set")
+                opens("Address", sender.address.flatMap { URL(string: $0)?.host() } ?? "Not set")
             }
             .disabled(sender.isSending)
-            Button("Sync now", systemImage: "arrow.clockwise") { Task { await sender.send() } }
-                .disabled(sender.isSending || sender.address == nil)
+            if sender.address != nil {
+                Button("Sync now", systemImage: "arrow.clockwise") { Task { await sender.send() } }
+                    .disabled(sender.isSending)
+            }
         } header: {
             Text("Your PC")
         } footer: {
             if let problem = sender.problem ?? sender.mapProblem {
                 Text(problem).foregroundStyle(Color(.warn))
+            } else if sender.address == nil {
+                Text("Set the address, and rides go there by themselves after each stop.")
             } else {
                 Text("Rides go by themselves after each stop. Sync now sends any that are left and gets a new map.")
             }
@@ -72,12 +76,10 @@ struct SettingsView: View {
             Button {
                 openURL(URL(string: UIApplication.openNotificationSettingsURLString)!)
             } label: {
-                LabeledContent("Alert if recording stops") {
-                    switch alertCanSound {
-                    case nil: Text("Asked at your first ride")
-                    case true?: Text("On")
-                    case false?: Text("Off").foregroundStyle(Color(.warn))
-                    }
+                switch alertCanSound {
+                case nil: opens("Alert if recording stops", "Not asked yet")
+                case true?: opens("Alert if recording stops", "On")
+                case false?: opens("Alert if recording stops", "Off", isWrong: true)
                 }
             }
             Button(recorder.isExporting ? "Copying your rides" : "Export all rides", systemImage: "square.and.arrow.up") {
@@ -92,6 +94,17 @@ struct SettingsView: View {
                     Text(problem).foregroundStyle(Color(.warn))
                 }
                 Link("Map © OpenStreetMap contributors", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
+                    .font(.footnote)
+            }
+        }
+    }
+
+    /// A row that opens something, with the arrow iOS puts on those.
+    private func opens(_ name: String, _ value: String, isWrong: Bool = false) -> some View {
+        LabeledContent(name) {
+            HStack(spacing: 8) {
+                Text(value).foregroundStyle(isWrong ? AnyShapeStyle(Color(.warn)) : AnyShapeStyle(.secondary))
+                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
             }
         }
     }
