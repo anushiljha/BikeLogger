@@ -7,6 +7,15 @@ public struct Ride: Equatable, Sendable {
     public let start: Int
 }
 
+/// A ride that was stopped, and what was recorded of it.
+public struct PastRide: Equatable, Identifiable, Sendable {
+    public let ride: Ride
+    public let coverage: RideCoverage
+    public let gpsCount: Int
+
+    public var id: Int64 { ride.id }
+}
+
 /// The rides on this phone, in one SQLite file. Only this package talks to it. Times are
 /// in milliseconds since 1970, and `battery` is nil when the phone doesn't know it.
 public struct RideStore: Sendable {
@@ -134,8 +143,34 @@ public struct RideStore: Sendable {
     }
 
     public func gpsCount(of ride: Ride) throws -> Int {
-        try writer.read { db in
-            try Int.fetchOne(db, sql: "SELECT count(*) FROM gps_point WHERE ride_id = ?", arguments: [ride.id])!
+        try writer.read { db in try gpsCount(of: ride, in: db) }
+    }
+
+    private func gpsCount(of ride: Ride, in db: Database) throws -> Int {
+        try Int.fetchOne(db, sql: "SELECT count(*) FROM gps_point WHERE ride_id = ?", arguments: [ride.id])!
+    }
+
+    /// The rides that were stopped, newest first. Their gaps were saved as they were found,
+    /// which spares reading the motion again: 360,000 rows for an hour.
+    public func pastRides() async throws -> [PastRide] {
+        try await writer.read { db in
+            try Row.fetchAll(
+                db, sql: "SELECT id, start_ms, end_ms FROM ride WHERE end_ms IS NOT NULL ORDER BY start_ms DESC"
+            ).map { row in
+                let ride = Ride(id: row["id"], start: row["start_ms"])
+                let gaps = try Row.fetchAll(
+                    db, sql: "SELECT t_ms, gap_ms FROM ride_event WHERE ride_id = ? AND kind = 'gap' ORDER BY t_ms",
+                    arguments: [ride.id]
+                ).map { gap in
+                    let start: Int = gap["t_ms"], length: Int = gap["gap_ms"]
+                    return Gap(start: start, end: start + length)
+                }
+                return PastRide(
+                    ride: ride,
+                    coverage: RideCoverage(start: ride.start, end: row["end_ms"], gaps: gaps),
+                    gpsCount: try gpsCount(of: ride, in: db)
+                )
+            }
         }
     }
 

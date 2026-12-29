@@ -19,6 +19,12 @@ final class RecordingAlert: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// Whether it can make a sound. Nil until iOS has asked you, at the first ride.
+    nonisolated static func canSound() async -> Bool? {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        return settings.authorizationStatus == .notDetermined ? nil : settings.soundSetting == .enabled
+    }
+
     /// Replaces the one already set, since it has the same identifier.
     func pushBack() {
         let content = UNMutableNotificationContent()

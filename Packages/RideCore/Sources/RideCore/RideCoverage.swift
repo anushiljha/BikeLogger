@@ -27,6 +27,13 @@ public struct RideCoverage: Equatable, Sendable {
         }
     }
 
+    /// For a ride whose gaps were found while it was recorded.
+    public init(start: Int, end: Int, gaps: [Gap]) {
+        self.start = start
+        self.end = end
+        self.gaps = gaps
+    }
+
     /// Moves the end to the next reading, or to the moment the ride stopped.
     public mutating func advance(to time: Int) {
         if time - end > 1000 {

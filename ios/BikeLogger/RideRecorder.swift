@@ -14,6 +14,7 @@ final class RideRecorder {
     private(set) var gpsCount = 0
     private(set) var problem: String?
     private(set) var isExporting = false
+    private(set) var exportProblem: String?
     /// The copy of the rides that the share sheet is showing.
     private(set) var exportedFile: URL?
 
@@ -40,7 +41,6 @@ final class RideRecorder {
     }
 
     var canUseLocation: Bool { sensors.locationPermission == .authorizedWhenInUse }
-    var locationIsOff: Bool { [.denied, .restricted].contains(sensors.locationPermission) }
 
     /// Called whenever the app comes on screen. A ride that is still open in the database
     /// but not running here was cut off, so it carries on.
@@ -105,10 +105,14 @@ final class RideRecorder {
             try files.createDirectory(at: folder, withIntermediateDirectories: true)
             try await store.export(to: file)
             exportedFile = file
-            problem = nil
+            exportProblem = nil
         } catch {
-            problem = "Couldn't export the rides. \(error.localizedDescription)"
+            exportProblem = "Couldn't export the rides. \(error.localizedDescription)"
         }
+    }
+
+    func summaryClosed() {
+        coverage = nil
     }
 
     func shareSheetClosed() {
