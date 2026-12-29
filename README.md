@@ -21,15 +21,15 @@ rides, first of all with the phone locked, then distance.
 - `Packages/Persistence`: the rides, in SQLite through GRDB. It needs a Mac. The tables are
   drawn in [the schema](docs/SCHEMA.md).
 - `ios/`: the app, in SwiftUI for iOS 26.
-- `tools/`: for the PC, in Python. `receive_rides.py` receives the rides, and
-  `read_motion.py` opens a ride's motion in pandas.
+- `tools/`: for the PC, in Python. `receive_rides.py` receives the rides, `make_map.py`
+  makes the map for the app, and `read_motion.py` opens a ride's motion in pandas.
 
 ## Running the checks
 
 ```
 swift test --package-path Packages/RideCore
 swift test --package-path Packages/Persistence  # Mac only
-python -m pytest tools  # needs pandas
+python -m pytest tools  # needs pandas and osmium
 ```
 
 The app itself builds on a Mac with Xcode 26 or later. All of them run on every pull
@@ -58,6 +58,23 @@ can't go is tried again the next time you open the app.
 
 **Export rides** makes one file with every ride and opens the share sheet, for when the
 PC can't be reached.
+
+## Making the map
+
+The app will draw the streets around you, with their stop signs, traffic lights and
+crossings. They come from [OpenStreetMap](https://www.openstreetmap.org/copyright), in one
+small file you make on your PC. Nothing is drawn yet; for now the phone only keeps the file.
+
+1. Download your whole state's `.osm.pbf` file from
+   [Geofabrik](https://download.geofabrik.de). That way the site never learns which part of
+   it you ride in.
+2. Pick the area, in degrees, and a place outside this repo:
+   `python tools/make_map.py <state file> <map file> --area <south> <west> <north> <east>`
+3. Start the receiver with `--map <map file>` as well. The app gets the map after it sends
+   the rides, and again only when the file changes.
+
+Map data is © OpenStreetMap contributors, under the
+[Open Database License](https://opendatacommons.org/licenses/odbl/).
 
 ## License
 

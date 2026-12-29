@@ -1,0 +1,187 @@
+"""Tests for make_map.py, on a made-up town.
+
+Run from the repo root:
+    python -m pytest tools
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import struct
+from collections import defaultdict
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+
+import make_map
+from make_map import CROSSING, LIGHT, NARROW, NO_HEADING, STOP, WIDE
+
+# About 3.3 km each way, on the equator, where a degree is as long both ways.
+AREA = ["0", "0", "0.03", "0.03"]
+
+
+class Town:
+    """Collects made-up places, in meters from the southwest corner, and makes a map of them."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.nodes: list[str] = []
+        self.ways: list[str] = []
+
+    @staticmethod
+    def _tags(tags: dict[str, str]) -> str:
+        return "".join(f'<tag k="{key}" v="{value}"/>' for key, value in tags.items())
+
+    def node(self, x: float, y: float, **tags: str) -> int:
+        number = len(self.nodes) + 1
+        lat, lon = (value / make_map.METERS_PER_DEGREE for value in (y, x))
+        self.nodes.append(f'<node id="{number}" version="1" lat="{lat:.7f}" lon="{lon:.7f}">{self._tags(tags)}</node>')
+        return number
+
+    def way(self, *nodes: int, **tags: str) -> None:
+        refs = "".join(f'<nd ref="{node}"/>' for node in nodes)
+        self.ways.append(f'<way id="{len(self.ways) + 1}" version="1">{refs}{self._tags(tags)}</way>')
+
+    def make(self, area: list[str] = AREA) -> int:
+        source = self.folder / "town.osm"
+        source.write_text(f'<osm version="0.6">{"".join(self.nodes + self.ways)}</osm>', encoding="utf-8")
+        return make_map.main([str(source), str(self.target), "--area", *area])
+
+    @property
+    def target(self) -> Path:
+        return self.folder / "map.sqlite"
+
+    def read(self) -> tuple[dict, list]:
+        """The lines in each square, and every sign, back in meters from the corner."""
+        lines, signs = defaultdict(list), []
+        with closing(sqlite3.connect(self.target)) as database:
+            rows = database.execute("SELECT * FROM square").fetchall()
+        for number, line_bytes, sign_bytes in rows:
+            row, column = divmod(number, 1000)
+
+            def place(x: int, y: int) -> tuple[float, float]:
+                return column * 500 + x / 4, row * 500 + y / 4
+
+            at = 0
+            while at < len(line_bytes):
+                width, count = struct.unpack_from("<BH", line_bytes, at)
+                values = struct.unpack_from(f"<{2 * count}H", line_bytes, at + 3)
+                lines[column, row].append((width, [place(*pair) for pair in zip(values[::2], values[1::2])]))
+                at += 3 + 4 * count
+            signs += [(kind, heading, place(x, y)) for kind, heading, x, y in struct.iter_unpack("<BBHH", sign_bytes)]
+        return dict(lines), signs
+
+
+@pytest.fixture
+def town(tmp_path: Path) -> Town:
+    return Town(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("tags", "width"),
+    [
+        ({"highway": "residential"}, WIDE),
+        ({"highway": "primary"}, WIDE),
+        ({"highway": "cycleway"}, NARROW),
+        ({"highway": "footway"}, NARROW),
+        ({"highway": "service"}, NARROW),
+        ({"highway": "service", "service": "alley"}, NARROW),
+        ({"highway": "service", "service": "driveway"}, None),
+        ({"highway": "service", "service": "parking_aisle"}, None),
+        ({"highway": "footway", "footway": "sidewalk"}, None),
+        ({"highway": "motorway"}, None),
+        ({"building": "yes"}, None),
+    ],
+)
+def test_what_is_drawn_and_how_wide(town: Town, tags: dict[str, str], width: int | None) -> None:
+    town.way(town.node(100, 100), town.node(200, 100), highway="track")
+    town.way(town.node(100, 300), town.node(200, 300), **tags)
+    assert town.make() == 0
+    found = [line_width for line_width, points in town.read()[0][0, 0] if points[0][1] > 200]
+    assert found == ([] if width is None else [width])
+
+
+def test_a_long_straight_road_is_in_every_square_it_passes(town: Town) -> None:
+    town.way(town.node(100, 250), town.node(2100, 250), highway="secondary")
+    town.make()
+    lines, _ = town.read()
+    assert sorted(lines) == [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0)]
+    assert lines[1, 0] == [(WIDE, [(500, 250), (1000, 250)])]
+    assert lines[4, 0] == [(WIDE, [(2000, 250), (2100, 250)])]
+
+
+def test_a_slanted_road_has_no_holes(town: Town) -> None:
+    town.way(town.node(120, 80), town.node(1730, 1290), town.node(1200, 40), highway="tertiary")
+    town.make()
+    pieces = [points for lines in town.read()[0].values() for _, points in lines]
+    ends = [point for points in pieces for point in (points[0], points[-1])]
+    loose = [end for end in ends if ends.count(end) == 1]
+    assert sorted(loose) == [(120, 80), (1200, 40)]
+
+
+def test_the_table_turns_a_position_into_its_place(town: Town) -> None:
+    town.way(town.node(612.5, 1234), town.node(700, 1234), highway="residential")
+    town.make()
+    with closing(sqlite3.connect(town.target)) as database:
+        south, west, x_per_degree, y_per_degree = database.execute("SELECT * FROM map").fetchone()
+    degrees = 1 / make_map.METERS_PER_DEGREE
+    place = ((612.5 * degrees - west) * x_per_degree, (1234 * degrees - south) * y_per_degree)
+    assert town.read()[0][1, 2][0][1][0] == pytest.approx(place, abs=0.25)
+
+
+@pytest.mark.parametrize(("direction", "heading"), [("forward", 45), ("backward", 135), ("both", NO_HEADING), ("", NO_HEADING)])
+def test_a_stop_sign_knows_who_it_is_for(town: Town, direction: str, heading: int) -> None:
+    """The road is drawn from west to east, so forward is east: 90 degrees, stored as 45."""
+    sign = town.node(200, 100, highway="stop", direction=direction)
+    town.way(town.node(100, 100), sign, town.node(300, 100), highway="residential")
+    town.make()
+    assert town.read()[1] == [(STOP, heading, (200, 100))]
+
+
+def test_a_crossing_follows_the_road_and_not_the_path(town: Town) -> None:
+    middle = town.node(200, 200, highway="crossing")
+    town.way(town.node(200, 100), middle, town.node(200, 300), highway="footway")
+    town.way(town.node(100, 200), middle, town.node(300, 200), highway="residential")
+    town.make()
+    assert town.read()[1] == [(CROSSING, 45, (200, 200))]
+
+
+def test_signs_that_are_on_no_line_are_left_out(town: Town) -> None:
+    town.way(town.node(100, 100), town.node(300, 100), highway="residential")
+    town.way(town.node(100, 200), town.node(200, 200, highway="stop"), highway="service", service="driveway")
+    town.way(town.node(100, 300), town.node(200, 300, highway="crossing"), highway="footway")
+    town.make()
+    assert town.read()[1] == []
+
+
+def test_a_junction_has_one_light_and_no_crossings(town: Town) -> None:
+    along = [
+        town.node(100, 100),
+        town.node(480, 100, highway="traffic_signals"),
+        town.node(490, 100, highway="crossing"),
+        town.node(510, 100, highway="traffic_signals"),
+        town.node(600, 100, highway="crossing"),
+        town.node(610, 100, highway="crossing"),
+        town.node(700, 100),
+    ]
+    town.way(*along, highway="primary")
+    town.make()
+    assert sorted(town.read()[1]) == [(LIGHT, NO_HEADING, (480, 100)), (CROSSING, 45, (600, 100))]
+
+
+def test_the_same_streets_make_the_same_file(town: Town) -> None:
+    """The phone downloads the map again only when its bytes change."""
+    town.way(town.node(100, 100), town.node(2100, 900), highway="residential")
+    town.make()
+    first = town.target.read_bytes()
+    town.make()
+    assert town.target.read_bytes() == first
+
+
+def test_an_area_without_streets_keeps_the_old_map(town: Town) -> None:
+    town.way(town.node(100, 100), town.node(200, 100), highway="residential")
+    town.make()
+    first = town.target.read_bytes()
+    assert town.make(area=["10", "10", "10.1", "10.1"]) == 2
+    assert town.target.read_bytes() == first

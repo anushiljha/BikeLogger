@@ -4,7 +4,8 @@ import RideCore
 import UIKit
 
 /// Sends finished rides to your PC. The PC says which ones it has, so nothing is kept here
-/// about what was sent, and a ride that couldn't go is caught the next time.
+/// about what was sent, and a ride that couldn't go is caught the next time. Then it gets
+/// the map, if the PC has a new one.
 @Observable
 final class RideSender {
     /// The PC's address, once it has worked. Nil until then, and nothing is sent by itself.
@@ -12,6 +13,8 @@ final class RideSender {
     private(set) var isSending = false
     private(set) var allSent = false
     private(set) var problem: String?
+    private(set) var hasLatestMap = false
+    private(set) var mapProblem: String?
 
     private let store: RideStore
 
@@ -29,13 +32,16 @@ final class RideSender {
         isSending = true
         allSent = false
         problem = nil
+        hasLatestMap = false
+        mapProblem = nil
         let time = BackgroundTime()
         defer {
             time.end()
             isSending = false
         }
         do {
-            var there = try await pc.rides()
+            let listing = try await pc.listing()
+            var there = Set(listing.rides)
             address = pc.address.absoluteString
             UserDefaults.standard.set(address, forKey: "pcAddress")
             // Asked again after each one, since another ride can end while this one goes.
@@ -45,10 +51,27 @@ final class RideSender {
                 there.insert(name)
             }
             allSent = true
+            if let map = listing.map { await getMap(map, from: pc) }
         } catch let found as RidePC.Problem {
             problem = found.sentence
         } catch {
             problem = "Couldn't read the rides on this phone. \(error.localizedDescription)"
+        }
+    }
+
+    /// The rides are safe by now, so trouble with the map is told apart from trouble with them.
+    private func getMap(_ fingerprint: String, from pc: RidePC) async {
+        do {
+            if await MapFile.fingerprint() != fingerprint {
+                // One can have started meanwhile, and the battery is for recording it.
+                guard try store.openRide() == nil else { return }
+                try await MapFile.replace(with: pc.map(fingerprint))
+            }
+            hasLatestMap = true
+        } catch let found as RidePC.Problem {
+            mapProblem = found.sentence
+        } catch {
+            mapProblem = "Couldn't save the map on this phone. \(error.localizedDescription)"
         }
     }
 

@@ -106,14 +106,19 @@ struct RideView: View {
         }
     }
 
-    /// Whether the rides are on the PC.
+    /// Whether the rides are on the PC, and the PC's map on this phone.
     @ViewBuilder private var sending: some View {
         if sender.isSending {
-            Text("Sending to your PC").foregroundStyle(.secondary)
+            Text(sender.allSent ? "Getting the map" : "Sending to your PC").foregroundStyle(.secondary)
         } else if let problem = sender.problem {
             Text(problem).foregroundStyle(.orange)
         } else if sender.allSent {
             Text("Every ride is on your PC").foregroundStyle(.green)
+            if let problem = sender.mapProblem {
+                Text(problem).foregroundStyle(.orange)
+            } else if sender.hasLatestMap {
+                Text("The map is on this phone").foregroundStyle(.green)
+            }
         }
     }
 
