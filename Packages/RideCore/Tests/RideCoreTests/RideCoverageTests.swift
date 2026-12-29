@@ -48,3 +48,9 @@ func growingRide() {
     ride.advance(to: 10_500)
     #expect(ride == RideCoverage(start: 0, end: 10_500, readings: readings))
 }
+
+@Test("A ride's saved gaps give the same answer as its readings")
+func savedGaps() {
+    let ride = RideCoverage(start: 0, end: 10_000, readings: [0, 500, 3000, 3500, 9000])
+    #expect(RideCoverage(start: 0, end: 10_000, gaps: ride.gaps) == ride)
+}

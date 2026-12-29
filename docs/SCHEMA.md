@@ -78,7 +78,7 @@ An hour of riding, at 100 motion readings a second, takes about 17 MB.
 ## Reading it in pandas
 
 On the PC, each ride is a file of its own with these same tables, named after when it
-started, in UTC. **Export rides** in the app makes one file with every ride instead.
+started, in UTC. **Export all rides** in the app makes one file with every ride instead.
 
 [`read_motion.py`](../tools/read_motion.py) divides by `motion_scale`, so every ride comes
 out in m/s² and radians per second, however it was stored:

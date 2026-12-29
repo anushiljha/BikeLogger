@@ -53,10 +53,10 @@ can't go is tried again the next time you open the app.
    `python tools/receive_rides.py <folder> --login <your Tailscale login>`
 3. As an administrator, open an address for it that only your devices can reach:
    `tailscale serve --bg --set-path /rides http://127.0.0.1:8766`
-4. In the app, tap **Send to PC** and type the address `tailscale serve status` shows,
+4. In the app, open **Settings**, tap **Address** and type the address `tailscale serve status` shows,
    ending in `/rides/`.
 
-**Export rides** makes one file with every ride and opens the share sheet, for when the
+**Export all rides** makes one file with every ride and opens the share sheet, for when the
 PC can't be reached.
 
 ## Making the map

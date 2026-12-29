@@ -122,6 +122,19 @@ struct RideStoreTests {
         ])
     }
 
+    @Test func pastRidesAreNewestFirstWithTheirGaps() async throws {
+        try store.save(readings(at: [5000]), gaps: [Gap(start: 1000, end: 5000)], to: ride, battery: nil)
+        try store.stop(ride, at: 20_000, gaps: [Gap(start: 5000, end: 20_000)], battery: nil)
+        let newer = try recordRide(in: store, at: 30_000)
+        _ = try store.startRide(at: 40_000, device: "Test", mount: "desk", motionHz: 100, battery: nil)
+
+        let past = try await store.pastRides()
+        #expect(past.map(\.ride) == [newer, ride])
+        #expect(past.map(\.gpsCount) == [2, 1])
+        #expect(past.first?.coverage.gaps == [])
+        #expect(past.last?.coverage == RideCoverage(start: 1000, end: 20_000, readings: [5000]))
+    }
+
     @Test func whatTheGPSDoesNotKnowIsNil() throws {
         let point = try #require(GPSPoint(fix(speed: -1, course: -1, verticalAccuracy: -1)))
         #expect(point.speed == nil)
