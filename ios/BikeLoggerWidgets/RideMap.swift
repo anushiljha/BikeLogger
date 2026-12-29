@@ -74,7 +74,7 @@ private struct StopSign: View {
     }
 }
 
-private struct Octagon: InsettableShape {
+private nonisolated struct Octagon: InsettableShape {
     var inset = 0.0
 
     func path(in rect: CGRect) -> Path {
@@ -112,7 +112,7 @@ private struct TrafficLight: View {
 }
 
 /// Four stripes along the road.
-private struct Crossing: Shape {
+private nonisolated struct Crossing: Shape {
     func path(in rect: CGRect) -> Path {
         Path { path in
             for x in [-3.6, -1.2, 1.2, 3.6] {
@@ -123,7 +123,7 @@ private struct Crossing: Shape {
 }
 
 /// You.
-private struct Arrow: Shape {
+private nonisolated struct Arrow: Shape {
     func path(in rect: CGRect) -> Path {
         Path { path in
             path.addLines([
