@@ -9,8 +9,8 @@ final class RideSensors: NSObject, CLLocationManagerDelegate {
 
     var readings = Readings()
     private(set) var lastFix: GPSPoint?
-    /// Called after each new GPS fix.
-    var gotFix: (() -> Void)?
+    /// Called with each new GPS fix, or a few at once.
+    var gotFixes: (([GPSPoint]) -> Void)?
 
     private let location = CLLocationManager()
     private let motion = CMMotionManager()
@@ -67,7 +67,7 @@ final class RideSensors: NSObject, CLLocationManagerDelegate {
         readings.gps += points
         guard let newest = points.last else { return }
         lastFix = newest
-        gotFix?()
+        gotFixes?(points)
     }
 
     private func add(_ data: CMDeviceMotion) {

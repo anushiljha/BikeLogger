@@ -1,0 +1,40 @@
+import Foundation
+import GRDB
+import RideCore
+
+/// The map file, read a few squares at a time, so it takes almost no memory.
+public final class StreetMap {
+    public let grid: MapGrid
+    private let file: DatabaseQueue
+    /// The squares around you, so the file is only read when you reach a new one.
+    private var loaded: [Int: MapSquare] = [:]
+
+    public init(url: URL) throws {
+        var settings = Configuration()
+        settings.readonly = true
+        file = try DatabaseQueue(path: url.path, configuration: settings)
+        grid = try file.read { db in
+            let map = try Row.fetchOne(db, sql: "SELECT * FROM map")!
+            return MapGrid(
+                south: map["south"], west: map["west"],
+                xPerDegree: map["x_per_degree"], yPerDegree: map["y_per_degree"]
+            )
+        }
+    }
+
+    /// The squares with anything within `meters` of `point`. One with nothing to draw is empty.
+    public func squares(within meters: Double, of point: MapPoint) throws -> [MapSquare] {
+        let ids = MapGrid.squares(within: meters, of: point)
+        loaded = loaded.filter { ids.contains($0.key) }
+        for id in ids where loaded[id] == nil {
+            let row = try file.read { db in
+                try Row.fetchOne(db, sql: "SELECT lines, signs FROM square WHERE id = ?", arguments: [id])
+            }
+            loaded[id] = MapSquare(
+                id: id, lines: row.map { [UInt8]($0["lines"] as Data) } ?? [],
+                signs: row.map { [UInt8]($0["signs"] as Data) } ?? []
+            )
+        }
+        return ids.compactMap { loaded[$0] }
+    }
+}

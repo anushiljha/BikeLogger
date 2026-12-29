@@ -18,6 +18,7 @@ final class RideRecorder {
     /// The copy of the rides that the share sheet is showing.
     private(set) var exportedFile: URL?
 
+    private var track = RideTrack()
     private var sensorsStarted = 0
     private var saving: Task<Void, Never>?
     private let store: RideStore
@@ -28,7 +29,12 @@ final class RideRecorder {
     init(store: RideStore) {
         self.store = store
         UIDevice.current.isBatteryMonitoringEnabled = true
-        sensors.gotFix = { [weak self] in self?.updateLockScreen() }
+        sensors.gotFixes = { [weak self] points in
+            for point in points {
+                self?.track.add(point)
+            }
+            self?.updateLockScreen()
+        }
     }
 
     var status: RideStatus {
@@ -54,8 +60,9 @@ final class RideRecorder {
             let times = try store.motionTimes(of: open)
             let soFar = RideCoverage(start: open.start, end: times.last ?? open.start, readings: times)
             let gpsSoFar = try store.gpsCount(of: open)
+            let trackSoFar = try store.track(of: open)
             try store.resume(open, at: now, battery: battery)
-            record(open, coverage: soFar, gpsCount: gpsSoFar)
+            record(open, coverage: soFar, gpsCount: gpsSoFar, track: trackSoFar)
         }
     }
 
@@ -66,7 +73,9 @@ final class RideRecorder {
                 at: time, device: "iPhone 17 Pro", mount: "handlebar",
                 motionHz: RideSensors.motionHz, battery: battery
             )
-            record(ride, coverage: RideCoverage(start: time, end: time, readings: []), gpsCount: 0)
+            record(
+                ride, coverage: RideCoverage(start: time, end: time, readings: []), gpsCount: 0, track: RideTrack()
+            )
             alert.askPermission()
         }
     }
@@ -122,10 +131,11 @@ final class RideRecorder {
         exportedFile = nil
     }
 
-    private func record(_ ride: Ride, coverage: RideCoverage, gpsCount: Int) {
+    private func record(_ ride: Ride, coverage: RideCoverage, gpsCount: Int, track: RideTrack) {
         self.ride = ride
         self.coverage = coverage
         self.gpsCount = gpsCount
+        self.track = track
         sensorsStarted = now
         sensors.start(at: sensorsStarted)
         // A resumed ride can still have the alert that said it stopped.
@@ -154,10 +164,7 @@ final class RideRecorder {
 
     private func updateLockScreen() {
         guard ride != nil, let coverage else { return }
-        lockScreen.show(RideActivity.ContentState(
-            speed: speed, recorded: coverage.recorded / 1000, isRecording: status != .notRecording,
-            fixes: gpsCount + sensors.readings.gps.count
-        ))
+        lockScreen.show(speed: speed, coverage: coverage, isRecording: status != .notRecording, track: track)
     }
 
     /// Readings that couldn't be saved stay with the sensors for the next try.

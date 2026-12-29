@@ -12,9 +12,15 @@ struct RideOutside: Widget {
             let ride = RideNow(context)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.center) {
-                    Text(ride.isRecording ? "\(ride.speed), \(ride.recorded)" : "Not recording")
-                        .font(.title2.weight(.semibold))
+                    if ride.isRecording {
+                        VStack {
+                            Text("\(ride.speed), \(ride.miles)").font(.title2.weight(.semibold))
+                            LastSaved(time: ride.lastSaved).multilineTextAlignment(.center)
+                        }
                         .monospacedDigit()
+                    } else {
+                        Text("Not recording").font(.title2.weight(.semibold))
+                    }
                 }
             } compactLeading: {
                 if ride.isRecording {
@@ -45,9 +51,12 @@ private struct RideNow {
     let isRecording: Bool
     /// "14", or nil without a recent GPS fix.
     let mph: String?
+    /// "2.9 miles".
+    let miles: String
     /// "13:40".
     let recorded: String
-    let fixes: Int
+    let lastSaved: Date
+    let map: NearbyMap?
 
     init(_ context: ActivityViewContext<RideActivity>) {
         let state = context.state
@@ -55,11 +64,23 @@ private struct RideNow {
         mph = state.speed.map {
             milesPerHour(fromMetersPerSecond: $0).formatted(.number.precision(.fractionLength(0)))
         }
+        miles = "\((state.meters / 1609.344).formatted(.number.precision(.fractionLength(1)))) miles"
         recorded = clockText(seconds: state.recorded)
-        fixes = state.fixes
+        lastSaved = state.lastSaved
+        map = state.map.isEmpty ? nil : NearbyMap(packed: [UInt8](state.map))
     }
 
     var speed: String { mph.map { "\($0) mph" } ?? "No speed" }
+}
+
+/// "Last saved 0:03 ago". iOS counts it, so it goes on when the app has died, and that is
+/// the point: it's the only thing on the card that can't get stuck.
+private struct LastSaved: View {
+    let time: Date
+
+    var body: some View {
+        Text("Last saved \(time, style: .timer) ago")
+    }
 }
 
 private struct RideCard: View {
@@ -68,66 +89,61 @@ private struct RideCard: View {
     var body: some View {
         Group {
             if ride.isRecording {
-                HStack(alignment: .top) {
-                    numbers
-                    Spacer()
-                    counter
-                }
-                .background(Color(.page))
+                numbers
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .background(alignment: .trailing) {
+                        if let map = ride.map { RideMap(map: map) }
+                    }
+                    .background(Color(.page))
             } else {
-                notRecording.background(Color(.alarm))
+                notRecording
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .background(Color(.alarm))
             }
         }
+        .frame(height: NearbyMap.height)
+        // A new state every second is no reason to animate.
+        .transaction { $0.animation = nil }
         // Larger text wouldn't fit the height iOS gives it.
         .dynamicTypeSize(.large)
     }
 
     private var numbers: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .lastTextBaseline, spacing: 8) {
                 Text(ride.mph ?? "–")
-                    .font(.system(size: 104, weight: .heavy))
+                    .font(.custom("FunnelDisplay-ExtraBold", fixedSize: 96))
+                    .tracking(-3)
                     .accessibilityLabel(ride.mph ?? "No speed")
                 Text("mph")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.custom("FunnelSans-SemiBold", fixedSize: 18))
                     .foregroundStyle(Color(.inkSoft))
             }
             // The digits are shorter than the line iOS sets them on.
-            .frame(height: 80)
-            Text("\(ride.recorded) recorded")
-                .font(.system(size: 22, weight: .bold))
+            .frame(height: 72)
+            Text("\(ride.miles), \(ride.recorded)")
+                .font(.custom("FunnelSans-Bold", fixedSize: 22))
+                .padding(.top, 8)
+            LastSaved(time: ride.lastSaved)
+                .font(.custom("FunnelSans-SemiBold", fixedSize: 15))
+                .foregroundStyle(Color(.inkSoft))
         }
         .monospacedDigit()
         .lineLimit(1)
+        .minimumScaleFactor(0.7)
         .foregroundStyle(Color(.ink))
+        .frame(width: 184, alignment: .leading)
         .padding(.leading, 24)
-        .frame(height: 160)
-    }
-
-    /// In the map's place, until it's known how often iOS draws the card.
-    private var counter: some View {
-        VStack(alignment: .trailing) {
-            Text("\(ride.fixes)")
-                .font(.system(size: 40, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(Color(.ink))
-            Text("GPS fixes")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Color(.inkSoft))
-        }
-        .padding(.trailing, 24)
-        .frame(height: 160)
     }
 
     private var notRecording: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Not recording")
-                .font(.system(size: 28, weight: .heavy))
+                .font(.custom("FunnelDisplay-ExtraBold", fixedSize: 28))
             Text("When it’s safe to stop, open BikeLogger. This ride carries on.")
-                .font(.system(size: 18, weight: .semibold))
+                .font(.custom("FunnelSans-SemiBold", fixedSize: 18))
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity, minHeight: 160, alignment: .leading)
     }
 }

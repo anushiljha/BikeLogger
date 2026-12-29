@@ -1,16 +1,18 @@
 import ActivityKit
+import Foundation
 
-/// The ride on the Lock Screen and in the Dynamic Island. The app sends a new state, and
-/// iOS decides when to draw it.
+/// The ride on the Lock Screen and in the Dynamic Island. The app sends a new state about
+/// once a second, and iOS draws it.
 nonisolated struct RideActivity: ActivityAttributes {
     nonisolated struct ContentState: Codable, Hashable {
         /// In m/s, or nil without a recent GPS fix.
         let speed: Double?
+        let meters: Double
         /// Seconds really saved.
         let recorded: Int
+        let lastSaved: Date
         let isRecording: Bool
-        /// GPS fixes this ride, about one a second. Only for finding out how often iOS
-        /// draws the card while the phone is locked. The map takes its place.
-        let fixes: Int
+        /// A packed `NearbyMap`, since iOS allows only 4 KB in all. Empty until the first fix.
+        let map: Data
     }
 }

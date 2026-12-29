@@ -1,0 +1,101 @@
+import Foundation
+
+/// Meters east and north of the map's southwest corner.
+public struct MapPoint: Equatable, Sendable {
+    public let x, y: Double
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+}
+
+/// Turns degrees into the map's meters. `tools/make_map.py` says how the map is laid out.
+public struct MapGrid: Equatable, Sendable {
+    static let squareSize = 500.0
+
+    let south, west, xPerDegree, yPerDegree: Double
+
+    public init(south: Double, west: Double, xPerDegree: Double, yPerDegree: Double) {
+        self.south = south
+        self.west = west
+        self.xPerDegree = xPerDegree
+        self.yPerDegree = yPerDegree
+    }
+
+    /// For when there is no map.
+    public init(around place: Place) {
+        let perDegree = 111_320.0
+        self.init(
+            south: place.latitude, west: place.longitude,
+            xPerDegree: perDegree * cos(place.latitude * .pi / 180), yPerDegree: perDegree
+        )
+    }
+
+    public func point(_ place: Place) -> MapPoint {
+        MapPoint(x: (place.longitude - west) * xPerDegree, y: (place.latitude - south) * yPerDegree)
+    }
+
+    /// The squares that hold anything within `meters` of `point`.
+    public static func squares(within meters: Double, of point: MapPoint) -> [Int] {
+        func indexes(_ value: Double) -> ClosedRange<Int> {
+            Int(((value - meters) / squareSize).rounded(.down))...Int(((value + meters) / squareSize).rounded(.down))
+        }
+        return indexes(point.y).flatMap { row in
+            indexes(point.x).filter { (0..<1000).contains($0) && row >= 0 }.map { 1000 * row + $0 }
+        }
+    }
+}
+
+/// One square of the map file.
+public struct MapSquare: Sendable {
+    public struct Line: Sendable {
+        /// False for a path or a service road, which is drawn narrower.
+        public let isStreet: Bool
+        public let points: [MapPoint]
+    }
+
+    public struct Sign: Sendable {
+        public enum Kind: UInt8, Sendable {
+            case stop, light, crossing
+        }
+
+        public let kind: Kind
+        /// In degrees clockwise from north. For a stop sign it's the way you ride when the
+        /// sign is for you, and for a crossing the way the road runs.
+        public let heading: Double?
+        public let point: MapPoint
+    }
+
+    public private(set) var lines: [Line] = []
+    public private(set) var signs: [Sign] = []
+
+    /// Stops at anything that doesn't fit, since a broken map mustn't end a ride.
+    public init(id: Int, lines lineBytes: [UInt8], signs signBytes: [UInt8]) {
+        let west = Double(id % 1000) * MapGrid.squareSize, south = Double(id / 1000) * MapGrid.squareSize
+        func number(_ bytes: [UInt8], at index: Int) -> Int {
+            Int(bytes[index]) + 256 * Int(bytes[index + 1])
+        }
+        func point(_ bytes: [UInt8], at index: Int) -> MapPoint {
+            MapPoint(x: west + Double(number(bytes, at: index)) / 4, y: south + Double(number(bytes, at: index + 2)) / 4)
+        }
+
+        var next = 0
+        while next + 3 <= lineBytes.count {
+            let first = next + 3, end = first + 4 * number(lineBytes, at: next + 1)
+            guard end <= lineBytes.count else { break }
+            lines.append(Line(
+                isStreet: lineBytes[next] == 1,
+                points: stride(from: first, to: end, by: 4).map { point(lineBytes, at: $0) }
+            ))
+            next = end
+        }
+        for index in stride(from: 0, to: signBytes.count - 5, by: 6) {
+            guard let kind = Sign.Kind(rawValue: signBytes[index]) else { break }
+            let heading = signBytes[index + 1]
+            signs.append(Sign(
+                kind: kind, heading: heading == 255 ? nil : Double(heading) * 2, point: point(signBytes, at: index + 2)
+            ))
+        }
+    }
+}
