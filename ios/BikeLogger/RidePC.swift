@@ -1,7 +1,6 @@
-import CryptoKit
 import Foundation
 
-/// Your PC, where `tools/receive_rides.py` waits for rides. It takes these two requests
+/// Your PC, where `tools/receive_rides.py` waits for rides. It takes these three requests
 /// and no other, so nothing the app does can remove or replace a ride there.
 nonisolated struct RidePC: Sendable {
     /// Ends in a slash, and names are added after it.
@@ -9,7 +8,7 @@ nonisolated struct RidePC: Sendable {
 
     /// Why a request came to nothing.
     nonisolated enum Problem: Error {
-        case noAnswer, turnedAway, noRoom, notSaved, wrongAddress
+        case noAnswer, turnedAway, noRoom, notSaved, wrongAddress, noMap
 
         var sentence: String {
             switch self {
@@ -18,11 +17,17 @@ nonisolated struct RidePC: Sendable {
             case .noRoom: "Your PC is out of room."
             case .notSaved: "The ride didn't save on your PC."
             case .wrongAddress: "There's no place for rides at that address. It usually ends in /rides/."
+            case .noMap: "The new map didn't arrive. The app tries again the next time you open it."
             }
         }
     }
 
-    nonisolated private struct Listing: Decodable { let rides: [String] }
+    /// What the PC has: the names of its rides, and the fingerprint of its map, if there is one.
+    nonisolated struct Listing: Decodable {
+        let rides: [String]
+        let map: String?
+    }
+
     nonisolated private struct Saved: Decodable { let sha256: String }
 
     /// Reads the address as typed or pasted. Nil unless it's a plain `https` one.
@@ -36,9 +41,8 @@ nonisolated struct RidePC: Sendable {
         address = url
     }
 
-    /// The names of the rides already there.
     @concurrent
-    func rides() async throws(Problem) -> Set<String> {
+    func listing() async throws(Problem) -> Listing {
         let session = Self.session()
         defer { session.invalidateAndCancel() }
         let data: Data, response: URLResponse
@@ -55,7 +59,18 @@ nonisolated struct RidePC: Sendable {
         default: throw .wrongAddress
         }
         guard let listing = try? JSONDecoder().decode(Listing.self, from: data) else { throw .wrongAddress }
-        return Set(listing.rides)
+        return listing
+    }
+
+    /// The map with this fingerprint. Anything else, such as half of it, doesn't count.
+    @concurrent
+    func map(_ fingerprint: String) async throws(Problem) -> Data {
+        let session = Self.session()
+        defer { session.invalidateAndCancel() }
+        guard let (data, response) = try? await session.data(from: address.appending(path: "map"), delegate: SameHostOnly()),
+              Self.status(of: response) == 200, sha256(data) == fingerprint
+        else { throw .noMap }
+        return data
     }
 
     /// Sends one ride. It counts only once the PC has saved it and read back the same bytes.
@@ -81,7 +96,7 @@ nonisolated struct RidePC: Sendable {
         }
         guard let saved = try? JSONDecoder().decode(Saved.self, from: data),
               let sent = try? Data(contentsOf: file, options: .alwaysMapped),
-              saved.sha256 == SHA256.hash(data: sent).map({ String(format: "%02x", $0) }).joined()
+              saved.sha256 == sha256(sent)
         else { throw .notSaved }
     }
 

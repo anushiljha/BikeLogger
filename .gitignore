@@ -26,6 +26,8 @@ ios/BikeLogger.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
 # Rides and maps show where someone lives, so they never go in here
 rides/
 exports/
+*.osm
+*.pbf
 *.csv
 *.gpx
 *.db

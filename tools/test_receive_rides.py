@@ -86,7 +86,7 @@ def files(folder: Path) -> list[str]:
 
 
 def test_a_ride_is_saved_byte_for_byte_and_listed(ask, folder: Path, ride: bytes) -> None:
-    assert json.loads(ask("GET", "/rides/")[1]) == {"rides": []}
+    assert json.loads(ask("GET", "/rides/")[1]) == {"rides": [], "map": None}
     status, answer = ask("PUT", f"/rides/{NAME}", ride)
     assert status == 201
     assert json.loads(answer) == {"name": NAME, "sha256": hashlib.sha256(ride).hexdigest()}
@@ -94,13 +94,13 @@ def test_a_ride_is_saved_byte_for_byte_and_listed(ask, folder: Path, ride: bytes
 
     (folder / "notes.txt").write_text("mine")
     status, answer = ask("GET", "/rides/")
-    assert (status, json.loads(answer)) == (200, {"rides": [NAME]})
+    assert (status, json.loads(answer)) == (200, {"rides": [NAME], "map": None})
 
 
 def test_the_path_works_without_the_prefix_too(ask, ride: bytes) -> None:
     """Tailscale Serve takes /rides off."""
     assert ask("PUT", f"/{NAME}", ride)[0] == 201
-    assert json.loads(ask("GET", "/")[1]) == {"rides": [NAME]}
+    assert json.loads(ask("GET", "/")[1])["rides"] == [NAME]
 
 
 def test_a_ride_is_never_written_over(ask, folder: Path, ride: bytes, tmp_path: Path) -> None:
@@ -109,6 +109,22 @@ def test_a_ride_is_never_written_over(ask, folder: Path, ride: bytes, tmp_path: 
     assert ask("PUT", f"/rides/{NAME}", make_ride(tmp_path / "other.sqlite", value=2.5))[0] == 409
     assert (folder / NAME).read_bytes() == ride
     assert files(folder) == [NAME]
+
+
+def test_the_map_is_sent_as_it_is_now(ask, receiver: receive_rides.Receiver, tmp_path: Path) -> None:
+    receiver.map_file = tmp_path / "map.sqlite"
+    for content in (b"the first map", b"a newer one"):
+        receiver.map_file.write_bytes(content)
+        assert json.loads(ask("GET", "/rides/")[1])["map"] == hashlib.sha256(content).hexdigest()
+        assert ask("GET", "/rides/map") == (200, content)
+        assert ask("GET", "/map") == (200, content)
+
+
+def test_a_missing_map_never_stops_the_rides(ask, receiver: receive_rides.Receiver, ride: bytes, tmp_path: Path) -> None:
+    receiver.map_file = tmp_path / "nowhere.sqlite"
+    assert ask("GET", "/rides/map")[0] == 404
+    assert ask("PUT", f"/rides/{NAME}", ride)[0] == 201
+    assert json.loads(ask("GET", "/rides/")[1]) == {"rides": [NAME], "map": None}
 
 
 @pytest.mark.parametrize("method", ["DELETE", "POST", "PATCH", "MOVE"])
@@ -120,12 +136,19 @@ def test_nothing_else_can_be_asked(ask, folder: Path, ride: bytes, method: str) 
 
 
 @pytest.mark.parametrize("login", [None, "", "someone@example.com", "you@example.com.evil", "you@example.com, someone@example.com"])
-def test_anyone_else_is_refused(ask, folder: Path, ride: bytes, login: str | None) -> None:
+def test_anyone_else_is_refused(
+    ask, receiver: receive_rides.Receiver, folder: Path, ride: bytes, tmp_path: Path, login: str | None
+) -> None:
     (folder / LATER).write_bytes(ride)
+    receiver.map_file = tmp_path / "map.sqlite"
+    receiver.map_file.write_bytes(b"where you live")
     assert ask("PUT", f"/rides/{NAME}", ride, login=login)[0] == 403
     status, answer = ask("GET", "/rides/", login=login)
     assert status == 403
     assert b"BikeLogger-" not in answer
+    status, answer = ask("GET", "/rides/map", login=login)
+    assert status == 403
+    assert b"where you live" not in answer
     assert files(folder) == [LATER]
 
 

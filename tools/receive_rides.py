@@ -1,7 +1,7 @@
 """Receive rides from the iPhone and keep every one.
 
 Usage:
-    python tools/receive_rides.py FOLDER --login YOU [--port 8766]
+    python tools/receive_rides.py FOLDER --login YOU [--map MAP] [--port 8766]
 
 The app sends each ride as one SQLite file. This saves it in FOLDER, which should be a
 private folder outside the repo, because rides show where you live.
@@ -11,10 +11,11 @@ sent them, so only YOU, your Tailscale login, gets an answer:
 
     tailscale serve --bg --set-path /rides http://127.0.0.1:8766
 
-There are two requests, and neither can delete or replace a ride:
+There are three requests, and none can delete or replace a ride:
 
-    GET /rides/       list the rides that are here
+    GET /rides/       list the rides that are here, with the map's SHA-256
     PUT /rides/NAME   save one; the answer holds the saved file's SHA-256
+    GET /rides/map    get MAP, the file from make_map.py; the app asks when its SHA-256 is new
 
 A ride is written under a temporary name, and gets its real one only after it turns out
 to be one whole ride.
@@ -202,9 +203,19 @@ class Handler(BaseHTTPRequestHandler):
         return self.path.removeprefix("/rides").removeprefix("/")
 
     def _get(self) -> None:
-        if self._name():
+        name = self._name()
+        if name == "map":
+            data = self.server.map_bytes()
+            if data is None:
+                raise Refused(HTTPStatus.NOT_FOUND, "there's no map here")
+            self._send(HTTPStatus.OK, "application/vnd.sqlite3", data)
+            print("sent: the map", flush=True)
+            return
+        if name:
             raise Refused(HTTPStatus.NOT_FOUND, "rides can be listed, not read")
-        self._send_json(HTTPStatus.OK, {"rides": self.server.rides.list()})
+        data = self.server.map_bytes()
+        digest = hashlib.sha256(data).hexdigest() if data is not None else None
+        self._send_json(HTTPStatus.OK, {"rides": self.server.rides.list(), "map": digest})
 
     def _put(self) -> None:
         if self.body is None:
@@ -215,9 +226,11 @@ class Handler(BaseHTTPRequestHandler):
         print(f"{'saved' if is_new else 'already here'}: {name}", flush=True)
 
     def _send_json(self, status: HTTPStatus, value: dict) -> None:
-        data = json.dumps(value).encode()
+        self._send(status, "application/json", json.dumps(value).encode())
+
+    def _send(self, status: HTTPStatus, kind: str, data: bytes) -> None:
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
         if self.close_connection:
             self.send_header("Connection", "close")
@@ -233,10 +246,18 @@ class Receiver(ThreadingHTTPServer):
     # On Windows, reusing an address would let a second program share the port.
     allow_reuse_address = os.name != "nt"
 
-    def __init__(self, folder: Path, login: str, port: int = PORT) -> None:
+    def __init__(self, folder: Path, login: str, port: int = PORT, map_file: Path | None = None) -> None:
         self.rides = Rides(folder)
+        self.map_file = map_file
         self.login = login.strip().casefold()
         super().__init__(("127.0.0.1", port), Handler)
+
+    def map_bytes(self) -> bytes | None:
+        """None if it can't be read. Rides come first, so that never stops them."""
+        try:
+            return self.map_file.read_bytes() if self.map_file else None
+        except OSError:
+            return None
 
     def server_bind(self) -> None:
         if os.name == "nt":
@@ -253,6 +274,7 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Receive rides from the iPhone and keep every one.")
     parser.add_argument("folder", type=Path)
     parser.add_argument("--login", required=True, help="your Tailscale login; nobody else gets an answer")
+    parser.add_argument("--map", type=Path, help="the map for the app, made by make_map.py")
     parser.add_argument("--port", type=int, default=PORT)
     args = parser.parse_args(argv)
     if not args.login.strip():
@@ -261,7 +283,7 @@ def main(argv: list[str]) -> int:
         print(f"{args.folder}: there's no such folder; make a private one for the rides")
         return 2
     try:
-        receiver = Receiver(args.folder, args.login, args.port)
+        receiver = Receiver(args.folder, args.login, args.port, args.map)
     except OSError as error:
         print(f"port {args.port}: can't listen, is it already running? {error}")
         return 2

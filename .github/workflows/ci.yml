@@ -18,14 +18,14 @@ jobs:
       - run: swift test --package-path Packages/RideCore -Xswiftc -warnings-as-errors
 
   receiver:
-    name: PC receiver
+    name: PC tools
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install pytest pandas
+      - run: pip install pytest pandas osmium
       - run: python -m pytest tools
 
   ios-app:
