@@ -74,12 +74,18 @@ private struct RideNow {
 }
 
 /// "Last saved 0:03 ago". iOS counts it, so it goes on when the app has died, and that is
-/// the point: it's the only thing on the card that can't get stuck.
+/// the point: it's the only thing on the card that can't get stuck. On a dimmed screen iOS
+/// counts in minutes and gets them wrong, so there it's the time of day.
 private struct LastSaved: View {
+    @Environment(\.isLuminanceReduced) private var isDimmed
     let time: Date
 
     var body: some View {
-        Text("Last saved \(time, style: .timer) ago")
+        if isDimmed {
+            Text("Last saved at \(time.formatted(date: .omitted, time: .shortened))")
+        } else {
+            Text("Last saved \(time, style: .timer) ago")
+        }
     }
 }
 
