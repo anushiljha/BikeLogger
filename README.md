@@ -20,7 +20,7 @@ rides, first of all with the phone locked, then distance.
   Windows, Linux and macOS.
 - `Packages/Persistence`: the rides, in SQLite through GRDB. It needs a Mac. The tables are
   drawn in [the schema](docs/SCHEMA.md).
-- `ios/`: the app, in SwiftUI for iOS 26.
+- `ios/`: the app and its Lock Screen card, in SwiftUI for iOS 26.
 - `tools/`: for the PC, in Python. `receive_rides.py` receives the rides, `make_map.py`
   makes the map for the app, and `read_motion.py` opens a ride's motion in pandas.
 

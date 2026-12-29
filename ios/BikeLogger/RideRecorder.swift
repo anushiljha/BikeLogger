@@ -22,10 +22,12 @@ final class RideRecorder {
     private let store: RideStore
     private let sensors = RideSensors()
     private let alert = RecordingAlert()
+    private let lockScreen = LockScreen()
 
     init(store: RideStore) {
         self.store = store
         UIDevice.current.isBatteryMonitoringEnabled = true
+        sensors.gotFix = { [weak self] in self?.updateLockScreen() }
     }
 
     var status: RideStatus {
@@ -83,6 +85,7 @@ final class RideRecorder {
             saving?.cancel()
             sensors.stop()
             alert.cancel()
+            lockScreen.end()
             coverage = finished
             self.ride = nil
         }
@@ -124,6 +127,8 @@ final class RideRecorder {
         // A resumed ride can still have the alert that said it stopped.
         alert.cancel()
         alert.pushBack()
+        lockScreen.begin()
+        updateLockScreen()
         saving = Task { [weak self] in
             while (try? await Task.sleep(for: .seconds(5))) != nil {
                 self?.saveSoFar()
@@ -139,6 +144,16 @@ final class RideRecorder {
                 alert.pushBack()
             }
         }
+        // Also when nothing was saved, since that's when it has to say so.
+        updateLockScreen()
+    }
+
+    private func updateLockScreen() {
+        guard ride != nil, let coverage else { return }
+        lockScreen.show(RideActivity.ContentState(
+            speed: speed, recorded: coverage.recorded / 1000, isRecording: status != .notRecording,
+            fixes: gpsCount + sensors.readings.gps.count
+        ))
     }
 
     /// Readings that couldn't be saved stay with the sensors for the next try.
