@@ -81,10 +81,12 @@ struct LiveMap: View {
         StreetPicture(around: drawing.around, middle: drawing.middle, colors: colors)
             .modifier(OnMap(camera: camera, spot: .place(drawing.middle), isFlat: true))
             .mask(alignment: .topLeading) { nearYou.modifier(OnMap(camera: camera, spot: .you, isFlat: true)) }
+        // Zoomed out, the route gets thinner with the streets, but stays easy to see.
+        let wholeWidth = max(4, 9 * camera.scale / RideCamera.pointsPerMeter)
         RouteLine(camera: camera, places: drawing.route.suffix(1), isWhole: false)
             .stroke(colors.ink, style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
         RouteLine(camera: camera, places: drawing.route, isWhole: true)
-            .stroke(colors.ink, style: StrokeStyle(lineWidth: max(4, 9 * camera.scale / RideCamera.pointsPerMeter), lineCap: .round, lineJoin: .round))
+            .stroke(colors.ink, style: StrokeStyle(lineWidth: wholeWidth, lineCap: .round, lineJoin: .round))
             .opacity(camera.zoom)
         if isRecording {
             ForEach(drawing.around.signs, id: \.point) { sign in
