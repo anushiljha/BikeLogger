@@ -10,7 +10,7 @@ struct RideMap: View {
             ZStack {
                 lines(.path, width: 6, color: Color(.road))
                 lines(.street, width: 10, color: Color(.road))
-                signs(.crossing) { Crossing().fill(Color(.inkSoft)).rotationEffect(.degrees($0.angle)) }
+                signs(.crossing) { Crossing().fill(Color(.crossing)).rotationEffect(.degrees($0.angle)) }
                 lines(.route, width: 6.5, color: Color(.ink))
             }
             // The map ends by fading out, not at a hard edge.
