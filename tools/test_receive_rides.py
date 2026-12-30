@@ -111,6 +111,63 @@ def test_a_ride_is_never_written_over(ask, folder: Path, ride: bytes, tmp_path: 
     assert files(folder) == [NAME]
 
 
+def send_names(ask, names: object) -> tuple[int, object]:
+    status, answer = ask("PUT", "/rides/names", json.dumps(names).encode())
+    return status, json.loads(answer)
+
+
+def test_a_name_can_come_after_its_ride(ask, folder: Path, ride: bytes) -> None:
+    ask("PUT", f"/rides/{NAME}", ride)
+    assert send_names(ask, {NAME: "Café loop"}) == (200, {"names": {NAME: "Café loop"}})
+    # Python on Windows doesn't read files as UTF-8 by itself, so the file is plain ASCII.
+    assert json.loads((folder / "names.json").read_text(encoding="ascii")) == {NAME: "Café loop"}
+    assert (folder / NAME).read_bytes() == ride
+    assert files(folder) == [NAME, "names.json"]
+    assert json.loads(ask("GET", "/rides/")[1])["rides"] == [NAME]
+
+
+def test_a_new_name_replaces_only_the_old_one_for_its_ride(ask) -> None:
+    send_names(ask, {NAME: "Lake loop", LATER: "To work"})
+    assert send_names(ask, {NAME: "Long lake loop"}) == (200, {"names": {NAME: "Long lake loop", LATER: "To work"}})
+
+
+def test_an_app_without_names_clears_none(ask, folder: Path) -> None:
+    """After a reinstall the phone has none."""
+    send_names(ask, {NAME: "Lake loop"})
+    assert send_names(ask, {}) == (200, {"names": {NAME: "Lake loop"}})
+    assert json.loads((folder / "names.json").read_bytes()) == {NAME: "Lake loop"}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [b"", b"{", b"\xff", b"[]", b"null", b'{"notes.txt": "Lake loop"}', f'{{"{NAME}": 5}}'.encode(), f'{{"{NAME}": null}}'.encode()],
+)
+def test_anything_but_names_is_refused(ask, folder: Path, body: bytes) -> None:
+    send_names(ask, {LATER: "To work"})
+    before = (folder / "names.json").read_bytes()
+    assert ask("PUT", "/rides/names", body)[0] == 422
+    assert ask("PUT", "/rides/names", b" " * (receive_rides.MAX_NAMES_BYTES + 1))[0] == 413
+    assert (folder / "names.json").read_bytes() == before
+    assert files(folder) == ["names.json"]
+
+
+def test_a_damaged_names_file_is_left_alone(ask, folder: Path) -> None:
+    (folder / "names.json").write_bytes(b'{"half of')
+    assert send_names(ask, {NAME: "Lake loop"})[0] == 500
+    assert (folder / "names.json").read_bytes() == b'{"half of'
+
+
+def test_names_that_dont_save_leave_the_old_ones(ask, folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(_: int) -> None:
+        raise OSError("the disk is gone")
+
+    send_names(ask, {NAME: "Lake loop"})
+    monkeypatch.setattr(receive_rides.os, "fsync", fail)
+    assert send_names(ask, {NAME: "To work"})[0] == 500
+    assert json.loads((folder / "names.json").read_bytes()) == {NAME: "Lake loop"}
+    assert files(folder) == ["names.json"]
+
+
 def test_the_map_is_sent_as_it_is_now(ask, receiver: receive_rides.Receiver, tmp_path: Path) -> None:
     receiver.map_file = tmp_path / "map.sqlite"
     for content in (b"the first map", b"a newer one"):
@@ -143,6 +200,7 @@ def test_anyone_else_is_refused(
     receiver.map_file = tmp_path / "map.sqlite"
     receiver.map_file.write_bytes(b"where you live")
     assert ask("PUT", f"/rides/{NAME}", ride, login=login)[0] == 403
+    assert ask("PUT", "/rides/names", b"{}", login=login)[0] == 403
     status, answer = ask("GET", "/rides/", login=login)
     assert status == 403
     assert b"BikeLogger-" not in answer
