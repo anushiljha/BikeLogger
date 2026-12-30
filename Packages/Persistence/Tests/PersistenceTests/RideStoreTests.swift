@@ -41,6 +41,24 @@ struct RideStoreTests {
         #expect(track.route.count == 1)
     }
 
+    /// The splash screen draws the last real ride, not one made to try something out.
+    @Test func theLastRouteSkipsShortRides() async throws {
+        var long = Readings()
+        long.gps = (0..<100).map { GPSPoint(fix(at: 1000 + $0 * 1000, latitude: 10 + Double($0) / 10_000))! }
+        try store.save(long, gaps: [], to: ride, battery: nil)
+        #expect(try await store.lastRoute(atLeast: 402) == nil)
+        try store.stop(ride, at: 101_000, gaps: [], battery: nil)
+
+        let short = try store.startRide(at: 200_000, device: "Test", mount: "desk", motionHz: 100, battery: nil)
+        try store.save(readings(at: [200_010, 200_020]), gaps: [], to: short, battery: nil)
+        try store.stop(short, at: 201_000, gaps: [], battery: nil)
+
+        let route = try #require(await store.lastRoute(atLeast: 402))
+        #expect(route.count == 100)
+        #expect(route.first == Place(latitude: 10, longitude: 20))
+        #expect(try await store.lastRoute(atLeast: 5000) == nil)
+    }
+
     /// The app can die after you've parked. Without the riding from before, the ride would
     /// count as not set off yet and never end.
     @Test func aReopenedRideCanStillEndByItself() throws {
@@ -262,11 +280,11 @@ struct RideStoreTests {
     }
 
     private func fix(
-        at time: Int = 1000, speed: Double = 6, course: Double = 90,
+        at time: Int = 1000, latitude: Double = 10, speed: Double = 6, course: Double = 90,
         horizontalAccuracy: Double = 5, verticalAccuracy: Double = 3
     ) -> CLLocation {
         CLLocation(
-            coordinate: CLLocationCoordinate2D(latitude: 10, longitude: 20),
+            coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: 20),
             altitude: 250, horizontalAccuracy: horizontalAccuracy, verticalAccuracy: verticalAccuracy,
             course: course, courseAccuracy: 2, speed: speed, speedAccuracy: 0.5,
             timestamp: Date(timeIntervalSince1970: Double(time) / 1000)
