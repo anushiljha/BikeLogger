@@ -11,14 +11,22 @@ sent them, so only YOU, your Tailscale login, gets an answer:
 
     tailscale serve --bg --set-path /rides http://127.0.0.1:8766
 
-There are three requests, and none can delete or replace a ride:
+There are four requests, and none can delete or replace a ride:
 
     GET /rides/       list the rides that are here, with the map's SHA-256
     PUT /rides/NAME   save one; the answer holds the saved file's SHA-256
+    PUT /rides/names  save what you call your rides; the answer holds every name that's here
     GET /rides/map    get MAP, the file from make_map.py; the app asks when its SHA-256 is new
 
 A ride is written under a temporary name, and gets its real one only after it turns out
 to be one whole ride.
+
+You can name a ride after it was sent, so names are kept beside the rides, in names.json:
+
+    {"BikeLogger-2027-01-05T181502Z.sqlite": "Lake loop"}
+
+Names are sent the same way. A new one takes the place of an old one for the same ride,
+and the rest stay, so an app that has lost its names can't clear them here.
 """
 
 from __future__ import annotations
@@ -44,6 +52,9 @@ PORT = 8766
 MAX_BYTES = 500 * 1024 * 1024
 KEEP_FREE_BYTES = 1024 * 1024 * 1024
 DRAFT_PREFIX = ".receiving-"
+NAMES_FILE = "names.json"
+# About 10,000 names.
+MAX_NAMES_BYTES = 1024 * 1024
 CHUNK = 64 * 1024
 
 
@@ -66,6 +77,19 @@ def is_ride_name(name: str) -> bool:
     except ValueError:
         return False
     return True
+
+
+def read_names(data: bytes) -> dict[str, str] | None:
+    """What each ride is called, by its file. None if `data` holds anything else."""
+    try:
+        names = json.loads(data)
+    except ValueError:
+        return None
+    if not isinstance(names, dict):
+        return None
+    if not all(is_ride_name(ride) and isinstance(name, str) for ride, name in names.items()):
+        return None
+    return names
 
 
 def is_whole_ride(path: Path) -> bool:
@@ -151,6 +175,33 @@ class Rides:
         finally:
             draft.unlink(missing_ok=True)
 
+    def save_names(self, body: Body) -> dict[str, str]:
+        """Adds the names in `body` to the ones here. Returns all of them."""
+        if body.left > MAX_NAMES_BYTES:
+            raise Refused(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"names can't be over {MAX_NAMES_BYTES:,} bytes")
+        new = read_names(body.read(body.left))
+        if new is None:
+            raise Refused(HTTPStatus.UNPROCESSABLE_ENTITY, "those aren't names of rides")
+
+        target = self.folder / NAMES_FILE
+        with self._lock:
+            old = read_names(target.read_bytes()) if target.exists() else {}
+            if old is None:
+                # Starting over would lose every name in it.
+                raise Refused(HTTPStatus.INTERNAL_SERVER_ERROR, f"{NAMES_FILE} is damaged, so it was left alone")
+            names = old | new
+            handle, draft_name = tempfile.mkstemp(prefix=DRAFT_PREFIX, dir=self.folder)
+            draft = Path(draft_name)
+            try:
+                with os.fdopen(handle, "w", encoding="ascii") as file:
+                    json.dump(names, file, indent=2, sort_keys=True)
+                    file.flush()
+                    os.fsync(file.fileno())
+                draft.replace(target)
+            finally:
+                draft.unlink(missing_ok=True)
+        return names
+
 
 class Handler(BaseHTTPRequestHandler):
     server: Receiver
@@ -182,7 +233,7 @@ class Handler(BaseHTTPRequestHandler):
             print(f"failed: {error}", flush=True)
             try:
                 self._discard_body()
-                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "the computer couldn't save the ride"})
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "the computer couldn't save it"})
             except OSError:
                 pass  # The phone is gone, and will try again.
 
@@ -219,8 +270,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _put(self) -> None:
         if self.body is None:
-            raise Refused(HTTPStatus.LENGTH_REQUIRED, "the ride's size is missing")
+            raise Refused(HTTPStatus.LENGTH_REQUIRED, "the size is missing")
         name = self._name()
+        if name == "names":
+            self._send_json(HTTPStatus.OK, {"names": self.server.rides.save_names(self.body)})
+            print("saved: the names", flush=True)
+            return
         is_new, digest = self.server.rides.save(name, self.body)
         self._send_json(HTTPStatus.CREATED if is_new else HTTPStatus.OK, {"name": name, "sha256": digest})
         print(f"{'saved' if is_new else 'already here'}: {name}", flush=True)

@@ -28,7 +28,7 @@ struct RideView: View {
             .background {
                 LiveMap(
                     recorder: recorder, isWholeRoute: isWholeRoute,
-                    isRiding: isRecording && !recorder.isPaused, colors: colors
+                    isRecording: isRecording, isPaused: recorder.isPaused, colors: colors
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .ignoresSafeArea()
@@ -42,14 +42,7 @@ struct RideView: View {
 
     private func words(_ colors: RideColors) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Group {
-                switch recorder.status {
-                case .starting: Text("Starting")
-                case .recording: Text(recorder.isPaused ? "Paused" : "Recording")
-                case .notRecording: Text("Not recording")
-                }
-            }
-            .font(.custom("FunnelDisplay-ExtraBold", fixedSize: 28))
+            Text(title).font(.custom("FunnelDisplay-ExtraBold", fixedSize: 28))
             Group {
                 if recorder.status == .notRecording {
                     Text("When it’s safe to stop, close the app and open it again. This ride carries on.")
@@ -65,6 +58,15 @@ struct RideView: View {
                 }
             }
             .font(.custom("FunnelSans-SemiBold", fixedSize: 18))
+        }
+    }
+
+    private var title: String {
+        switch recorder.status {
+        case .notRecording: "Not recording"
+        case _ where recorder.isPaused: "Paused"
+        case .starting: "Starting"
+        case .recording: "Recording"
         }
     }
 
