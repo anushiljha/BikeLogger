@@ -11,9 +11,10 @@ and reports every gap when a ride ends.
 ## Where it stands
 
 Early building. The app records a ride, sounds an alert if recording stops, sums the ride up
-when you stop, and sends it to your own PC over a private network. During a ride, the Lock
-Screen shows the speed, the miles and the streets around you. Next come tests on real rides,
-first of all with the phone locked.
+when you stop, and sends it to your own PC over a private network. If you forget to stop, the
+ride ends by itself after 3 minutes without riding. During a ride, the Lock Screen shows the
+speed, the miles and the streets around you. Next come tests on real rides, first of all with
+the phone locked.
 
 ## Layout
 
