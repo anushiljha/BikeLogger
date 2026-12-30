@@ -1,8 +1,8 @@
 import ActivityKit
 import Foundation
 
-/// The ride on the Lock Screen and in the Dynamic Island. The app sends a new state about
-/// once a second, and iOS draws it.
+/// The ride on the Lock Screen and in the Dynamic Island. The app sends a new state every
+/// few seconds, and iOS draws it.
 nonisolated struct RideActivity: ActivityAttributes {
     nonisolated struct ContentState: Codable, Hashable {
         /// In m/s, or nil without a recent GPS fix.

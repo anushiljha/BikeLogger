@@ -108,7 +108,7 @@ private struct RideCard: View {
             }
         }
         .frame(height: NearbyMap.height)
-        // A new state every second is no reason to animate.
+        // A new state every few seconds is no reason to animate.
         .transaction { $0.animation = nil }
         // Larger text wouldn't fit the height iOS gives it.
         .dynamicTypeSize(.large)

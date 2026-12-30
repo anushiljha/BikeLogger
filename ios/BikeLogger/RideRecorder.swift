@@ -26,6 +26,7 @@ final class RideRecorder {
 
     private var stopDetector = StopDetector()
     private var sensorsStarted = 0
+    private var lastRedraw = 0
     private var saving: Task<Void, Never>?
     private let store: RideStore
     private let sensors = RideSensors()
@@ -41,7 +42,7 @@ final class RideRecorder {
                 track.add(point)
                 stopDetector.add(time: point.time, speed: point.speed)
             }
-            updateLockScreen()
+            updateLockScreen(justSaved: false)
             if stopDetector.state == .ended {
                 stop(byItself: true)
             }
@@ -169,7 +170,7 @@ final class RideRecorder {
         alert.cancel()
         alert.pushBack()
         lockScreen.begin()
-        updateLockScreen()
+        redrawLockScreen()
         saving = Task { [weak self] in
             while (try? await Task.sleep(for: .seconds(5))) != nil {
                 self?.saveSoFar()
@@ -186,11 +187,21 @@ final class RideRecorder {
             }
         }
         // Also when nothing was saved, since that's when it has to say so.
-        updateLockScreen()
+        updateLockScreen(justSaved: true)
     }
 
-    private func updateLockScreen() {
+    private func updateLockScreen(justSaved: Bool) {
+        if cardNeedsRedraw(
+            millisecondsSinceLast: now - lastRedraw, speed: speed,
+            appIsOnScreen: UIApplication.shared.applicationState == .active, justSaved: justSaved
+        ) {
+            redrawLockScreen()
+        }
+    }
+
+    private func redrawLockScreen() {
         guard ride != nil, let coverage else { return }
+        lastRedraw = now
         lockScreen.show(speed: speed, coverage: coverage, isRecording: status != .notRecording, track: track)
     }
 
