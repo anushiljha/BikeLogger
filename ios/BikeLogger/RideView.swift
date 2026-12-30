@@ -28,7 +28,7 @@ struct RideView: View {
             .background {
                 LiveMap(
                     recorder: recorder, isWholeRoute: isWholeRoute,
-                    isRiding: isRecording && !recorder.isPaused, colors: colors
+                    isRecording: isRecording, isPaused: recorder.isPaused, colors: colors
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .ignoresSafeArea()

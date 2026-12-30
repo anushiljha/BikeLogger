@@ -8,7 +8,7 @@ import SwiftUI
 struct LiveMap: View {
     let recorder: RideRecorder
     let isWholeRoute: Bool
-    let isRiding: Bool
+    let isRecording, isPaused: Bool
     let colors: RideColors
     /// Nil until your PC has sent the map. Then only the way you came is drawn.
     @State private var streets: StreetMap?
@@ -84,9 +84,9 @@ struct LiveMap: View {
         RouteLine(camera: camera, places: drawing.route.suffix(1), isWhole: false)
             .stroke(colors.ink, style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
         RouteLine(camera: camera, places: drawing.route, isWhole: true)
-            .stroke(colors.ink, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            .stroke(colors.ink, style: StrokeStyle(lineWidth: max(4, 9 * camera.scale / RideCamera.pointsPerMeter), lineCap: .round, lineJoin: .round))
             .opacity(camera.zoom)
-        if isRiding {
+        if isRecording {
             ForEach(drawing.around.signs, id: \.point) { sign in
                 Group {
                     if sign.kind == .stop { StopSign(scale: 1.4) } else { TrafficLight(scale: 1.4) }
@@ -108,9 +108,9 @@ struct LiveMap: View {
         .frame(width: 2 * radius, height: 2 * radius)
     }
 
-    /// An arrow while you ride, and a dot while you stand still or nothing is recorded.
+    /// A dot while the ride is paused or nothing is recorded.
     @ViewBuilder private var you: some View {
-        if isRiding {
+        if isRecording && !isPaused {
             Arrow()
                 .fill(colors.ink)
                 .background { Arrow().stroke(colors.page, style: StrokeStyle(lineWidth: 8, lineJoin: .round)) }

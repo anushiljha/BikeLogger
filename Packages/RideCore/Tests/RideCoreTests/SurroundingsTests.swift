@@ -43,7 +43,7 @@ struct SurroundingsTests {
         // Stop signs for riding north and east, a light, one too far away, and a crossing.
         let signs: [[UInt8]] = [
             [0, 0], bytes(750, 800), [0, 45], bytes(760, 800), [1, 255], bytes(750, 850),
-            [1, 255], bytes(750, 950), [2, 45], bytes(750, 780),
+            [1, 255], bytes(750, 890), [2, 45], bytes(750, 780),
         ]
         let square = MapSquare(id: 1001, lines: [], signs: signs.flatMap(\.self))
         let north = Surroundings(around: here, heading: 0, squares: [square], route: [])

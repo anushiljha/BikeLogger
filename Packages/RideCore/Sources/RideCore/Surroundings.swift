@@ -7,6 +7,8 @@ public struct Surroundings: Equatable, Sendable {
     public static let reach = 150.0
     /// They're drawn a little farther, because the screen takes a second to follow a fix.
     public static let drawn = 165.0
+    /// Farther away a street is too faint for a sign to stand beside it.
+    static let signReach = 130.0
 
     public let streets, paths, route: [[MapPoint]]
     public let crossings: [MapSquare.Sign]
@@ -22,11 +24,14 @@ public struct Surroundings: Equatable, Sendable {
         streets = near(lines.filter(\.isStreet).map(\.points))
         paths = near(lines.filter { !$0.isStreet }.map(\.points))
         self.route = near([route])
-        let signs = squares.flatMap(\.signs).filter {
-            hypot($0.point.x - here.x, $0.point.y - here.y) < Self.reach
+        func isWithin(_ meters: Double, _ sign: MapSquare.Sign) -> Bool {
+            hypot(sign.point.x - here.x, sign.point.y - here.y) < meters
         }
-        crossings = signs.filter { $0.kind == .crossing }
-        self.signs = signs.filter { $0.kind != .crossing && $0.isForYou(heading: heading) }
+        let signs = squares.flatMap(\.signs)
+        crossings = signs.filter { $0.kind == .crossing && isWithin(Self.drawn, $0) }
+        self.signs = signs.filter {
+            $0.kind != .crossing && isWithin(Self.signReach, $0) && $0.isForYou(heading: heading)
+        }
     }
 }
 
