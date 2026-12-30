@@ -30,6 +30,16 @@ struct StopDetectorTests {
         #expect(ride.state == .ended)
     }
 
+    @Test func aPauseKnowsWhenTheRideEnds() {
+        var ride = TestRide()
+        ride.go(0, seconds: 30)
+        #expect(ride.detector.end == nil)
+        ride.go(5, seconds: 60)
+        ride.go(0, seconds: 130)
+        // The last riding was at 90 seconds.
+        #expect(ride.detector.end == 270_000)
+    }
+
     @Test func gettingReadyDoesNotCount() {
         var ride = TestRide()
         ride.go(0, seconds: 600)

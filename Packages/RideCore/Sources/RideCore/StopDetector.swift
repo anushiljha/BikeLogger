@@ -15,6 +15,10 @@ public struct StopDetector: Sendable {
     private var countingFrom: Int?
     private var lastFix: Int?
 
+    /// When the ride ends if you don't ride on. Nil until you've set off.
+    public var end: Int? { countingFrom.map { $0 + Self.endsAfter } }
+    private static let pausesAfter = 120_000, endsAfter = 180_000
+
     public init() {}
 
     /// Fixes go in oldest first, with the speed in m/s, or nil when GPS couldn't tell.
@@ -30,8 +34,8 @@ public struct StopDetector: Sendable {
         }
         guard let countingFrom else { return }
         switch time - countingFrom {
-        case 180_000...: state = .ended
-        case 120_000...: state = .paused
+        case Self.endsAfter...: state = .ended
+        case Self.pausesAfter...: state = .paused
         default: state = .going
         }
     }

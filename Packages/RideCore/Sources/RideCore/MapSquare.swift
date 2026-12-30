@@ -1,7 +1,7 @@
 import Foundation
 
 /// Meters east and north of the map's southwest corner.
-public struct MapPoint: Equatable, Sendable {
+public struct MapPoint: Hashable, Sendable {
     public let x, y: Double
 
     public init(x: Double, y: Double) {
@@ -49,13 +49,13 @@ public struct MapGrid: Equatable, Sendable {
 
 /// One square of the map file.
 public struct MapSquare: Sendable {
-    public struct Line: Sendable {
+    public struct Line: Equatable, Sendable {
         /// False for a path or a service road, which is drawn narrower.
         public let isStreet: Bool
         public let points: [MapPoint]
     }
 
-    public struct Sign: Sendable {
+    public struct Sign: Equatable, Sendable {
         public enum Kind: UInt8, Sendable {
             case stop, light, crossing
         }
@@ -65,6 +65,15 @@ public struct MapSquare: Sendable {
         /// sign is for you, and for a crossing the way the road runs.
         public let heading: Double?
         public let point: MapPoint
+
+        /// How far it's turned from the way you ride, from -180 to 180 degrees. One that
+        /// doesn't say which way it faces counts as straight ahead.
+        func angle(from yours: Double) -> Double {
+            heading.map { ($0 - yours).remainder(dividingBy: 360) } ?? 0
+        }
+
+        /// One that faces another road isn't for you.
+        func isForYou(heading yours: Double) -> Bool { abs(angle(from: yours)) <= 60 }
     }
 
     public private(set) var lines: [Line] = []
