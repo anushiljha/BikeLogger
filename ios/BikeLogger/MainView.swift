@@ -45,16 +45,19 @@ struct MainView: View {
             appearance.apply()
             if scenePhase == .active {
                 recorder.appOpened()
-                update()
+                readRides()
+                // Any that couldn't go when they ended.
+                if recorder.ride == nil {
+                    Task { await sender.send() }
+                }
             }
         }
-        .onChange(of: recorder.ride) { update() }
+        .onChange(of: recorder.ride) { readRides() }
     }
 
-    /// Reads the past rides and sends the new ones. Not during a ride, to spare the battery.
-    private func update() {
+    /// Not during a ride, to spare the battery.
+    private func readRides() {
         guard recorder.ride == nil else { return }
-        Task { await sender.send() }
         Task {
             do {
                 rides = try await store.pastRides()

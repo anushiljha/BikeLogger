@@ -3,7 +3,7 @@ import UserNotifications
 
 /// Tells you when recording stops, even if the app has died. It's a notification set for
 /// 30 seconds from now, which iOS keeps and delivers by itself. Every save pushes it back,
-/// so it only goes off when the saves stop.
+/// so it only goes off when the saves stop. It also says when a ride has ended by itself.
 final class RecordingAlert: NSObject, UNUserNotificationCenterDelegate {
     private static let identifier = "recording-stopped"
 
@@ -27,13 +27,27 @@ final class RecordingAlert: NSObject, UNUserNotificationCenterDelegate {
 
     /// Replaces the one already set, since it has the same identifier.
     func pushBack() {
+        notify(
+            Self.identifier, title: "Recording stopped", body: "Open BikeLogger to carry on.",
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 30, repeats: false)
+        )
+    }
+
+    /// Goes off right away, since it has no trigger to wait for.
+    func rideEnded() {
+        notify(
+            "ride-ended", title: "Ride ended",
+            body: "You were stopped for 3 minutes. If you ride on, start a new ride.", trigger: nil
+        )
+    }
+
+    private func notify(_ identifier: String, title: String, body: String, trigger: UNNotificationTrigger?) {
         let content = UNMutableNotificationContent()
-        content.title = "Recording stopped"
-        content.body = "Open BikeLogger to carry on."
+        content.title = title
+        content.body = body
         content.sound = .default
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 30, repeats: false)
         UNUserNotificationCenter.current().add(
-            UNNotificationRequest(identifier: Self.identifier, content: content, trigger: trigger)
+            UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
         )
     }
 

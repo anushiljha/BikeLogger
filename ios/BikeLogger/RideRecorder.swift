@@ -17,8 +17,11 @@ final class RideRecorder {
     private(set) var exportProblem: String?
     /// The copy of the rides that the share sheet is showing.
     private(set) var exportedFile: URL?
+    /// Called after every ride, also when it ended by itself with the phone locked.
+    var rideEnded: (() -> Void)?
 
     private var track = RideTrack()
+    private var stopDetector = StopDetector()
     private var sensorsStarted = 0
     private var saving: Task<Void, Never>?
     private let store: RideStore
@@ -30,10 +33,15 @@ final class RideRecorder {
         self.store = store
         UIDevice.current.isBatteryMonitoringEnabled = true
         sensors.gotFixes = { [weak self] points in
+            guard let self else { return }
             for point in points {
-                self?.track.add(point)
+                track.add(point)
+                stopDetector.add(time: point.time, speed: point.speed)
             }
-            self?.updateLockScreen()
+            updateLockScreen()
+            if stopDetector.state == .ended {
+                stop(byItself: true)
+            }
         }
     }
 
@@ -41,6 +49,9 @@ final class RideRecorder {
         guard ride != nil, let coverage else { return .notRecording }
         return rideStatus(now: now, sensorsStarted: sensorsStarted, lastSaved: coverage.end)
     }
+
+    /// You've been stopped for 2 minutes. Everything is still recorded, and riding on cancels it.
+    var isPaused: Bool { stopDetector.state == .paused }
 
     /// In m/s, or nil when the last fix is too old to trust.
     var speed: Double? {
@@ -61,8 +72,9 @@ final class RideRecorder {
             let soFar = RideCoverage(start: open.start, end: times.last ?? open.start, readings: times)
             let gpsSoFar = try store.gpsCount(of: open)
             let trackSoFar = try store.track(of: open)
+            let detectorSoFar = try store.stopDetector(of: open)
             try store.resume(open, at: now, battery: battery)
-            record(open, coverage: soFar, gpsCount: gpsSoFar, track: trackSoFar)
+            record(open, coverage: soFar, gpsCount: gpsSoFar, track: trackSoFar, stopDetector: detectorSoFar)
         }
     }
 
@@ -74,14 +86,15 @@ final class RideRecorder {
                 motionHz: RideSensors.motionHz, battery: battery
             )
             record(
-                ride, coverage: RideCoverage(start: time, end: time, readings: []), gpsCount: 0, track: RideTrack()
+                ride, coverage: RideCoverage(start: time, end: time, readings: []), gpsCount: 0, track: RideTrack(),
+                stopDetector: StopDetector()
             )
             alert.askPermission()
         }
     }
 
     /// If anything can't be saved, the ride stays open and nothing is thrown away.
-    func stop() {
+    func stop(byItself: Bool = false) {
         attempt("stop the ride") {
             guard let ride, var finished = coverage else { return }
             finished = try saveReadings(to: ride, after: finished)
@@ -94,9 +107,11 @@ final class RideRecorder {
             saving?.cancel()
             sensors.stop()
             alert.cancel()
+            if byItself { alert.rideEnded() }
             lockScreen.end()
             coverage = finished
             self.ride = nil
+            rideEnded?()
         }
     }
 
@@ -131,11 +146,14 @@ final class RideRecorder {
         exportedFile = nil
     }
 
-    private func record(_ ride: Ride, coverage: RideCoverage, gpsCount: Int, track: RideTrack) {
+    private func record(
+        _ ride: Ride, coverage: RideCoverage, gpsCount: Int, track: RideTrack, stopDetector: StopDetector
+    ) {
         self.ride = ride
         self.coverage = coverage
         self.gpsCount = gpsCount
         self.track = track
+        self.stopDetector = stopDetector
         sensorsStarted = now
         sensors.start(at: sensorsStarted)
         // A resumed ride can still have the alert that said it stopped.

@@ -41,6 +41,17 @@ struct RideStoreTests {
         #expect(track.route.count == 1)
     }
 
+    /// The app can die after you've parked. Without the riding from before, the ride would
+    /// count as not set off yet and never end.
+    @Test func aReopenedRideCanStillEndByItself() throws {
+        try store.save(readings(at: (1...10).map { $0 * 1000 }), gaps: [], to: ride, battery: nil)
+        var detector = try store.stopDetector(of: ride)
+        for second in 11...190 {
+            detector.add(time: second * 1000, speed: 0)
+        }
+        #expect(detector.state == .ended)
+    }
+
     /// The phone's clock can step back a little. That must not cost the whole save.
     @Test func aRepeatedMillisecondKeepsTheRest() throws {
         try store.save(readings(at: [1010, 1020]), gaps: [], to: ride, battery: nil)

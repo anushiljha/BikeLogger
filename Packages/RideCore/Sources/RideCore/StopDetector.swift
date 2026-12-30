@@ -19,7 +19,6 @@ public struct StopDetector: Sendable {
 
     /// Fixes go in oldest first, with the speed in m/s, or nil when GPS couldn't tell.
     public mutating func add(time: Int, speed: Double?) {
-        guard state != .ended else { return }
         // One fast fix can be a mistake, and walking the bike is slower than 2 m/s.
         fastInARow = (speed ?? 0) > 2 ? fastInARow + 1 : 0
         let isRiding = fastInARow >= 10

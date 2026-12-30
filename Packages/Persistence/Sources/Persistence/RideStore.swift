@@ -192,6 +192,20 @@ public struct RideStore: Sendable {
         }
     }
 
+    /// Knows from the ride's saved fixes whether you've set off.
+    public func stopDetector(of ride: Ride) throws -> StopDetector {
+        try writer.read { db in
+            var detector = StopDetector()
+            let rows = try Row.fetchCursor(
+                db, sql: "SELECT t_ms, speed_mps FROM gps_point WHERE ride_id = ? ORDER BY t_ms", arguments: [ride.id]
+            )
+            while let row = try rows.next() {
+                detector.add(time: row["t_ms"], speed: row["speed_mps"])
+            }
+            return detector
+        }
+    }
+
     // MARK: Export
 
     /// Writes every ride to a new file at `url`. SQLite makes the copy, so it includes the

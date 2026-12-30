@@ -44,7 +44,7 @@ struct RideView: View {
                 .monospacedDigit()
             switch recorder.status {
             case .starting: Text("Starting").foregroundStyle(.secondary)
-            case .recording: Text("Recording")
+            case .recording: Text(recorder.isPaused ? "Paused, ends within a minute" : "Recording")
             case .notRecording: Text("Not recording").bold().foregroundStyle(Color(.warn))
             }
         }

@@ -51,6 +51,16 @@ struct StopDetectorTests {
         #expect(ride.state == .paused)
     }
 
+    /// The app stops the ride at the end. If it can't save it, the ride has to carry on.
+    @Test func ridingAgainCancelsTheEndToo() {
+        var ride = TestRide()
+        ride.go(5, seconds: 60)
+        ride.go(0, seconds: 200)
+        #expect(ride.state == .ended)
+        ride.go(5, seconds: 10)
+        #expect(ride.state == .going)
+    }
+
     @Test("Walking, one wrong speed or no speed isn't riding")
     func notRiding() {
         var ride = TestRide()
