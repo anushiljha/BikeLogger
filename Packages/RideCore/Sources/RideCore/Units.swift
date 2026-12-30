@@ -10,3 +10,8 @@ public func metersPerSecondSquared(fromG g: Double) -> Double {
 public func hectopascals(fromKilopascals kilopascals: Double) -> Double {
     kilopascals * 10
 }
+
+/// Only for showing a speed. It's saved in m/s.
+public func milesPerHour(fromMetersPerSecond metersPerSecond: Double) -> Double {
+    metersPerSecond * 2.23694
+}
