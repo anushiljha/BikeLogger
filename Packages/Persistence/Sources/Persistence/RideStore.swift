@@ -174,6 +174,24 @@ public struct RideStore: Sendable {
         }
     }
 
+    /// Where the ride has been so far.
+    public func track(of ride: Ride) throws -> RideTrack {
+        try writer.read { db in
+            var track = RideTrack()
+            let rows = try Row.fetchCursor(
+                db, sql: "SELECT t_ms, lat, lon, speed_mps, course_deg FROM gps_point WHERE ride_id = ? ORDER BY t_ms",
+                arguments: [ride.id]
+            )
+            while let row = try rows.next() {
+                track.add(
+                    time: row["t_ms"], place: Place(latitude: row["lat"], longitude: row["lon"]),
+                    speed: row["speed_mps"], course: row["course_deg"]
+                )
+            }
+            return track
+        }
+    }
+
     // MARK: Export
 
     /// Writes every ride to a new file at `url`. SQLite makes the copy, so it includes the

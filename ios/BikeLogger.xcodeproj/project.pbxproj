@@ -9,18 +9,56 @@
 /* Begin PBXBuildFile section */
 		B1CE10000000000000000019 /* RideCore in Frameworks */ = {isa = PBXBuildFile; productRef = B1CE10000000000000000015 /* RideCore */; };
 		B1CE1000000000000000001A /* Persistence in Frameworks */ = {isa = PBXBuildFile; productRef = B1CE10000000000000000016 /* Persistence */; };
+		B1CE1000000000000000001B /* RideCore in Frameworks */ = {isa = PBXBuildFile; productRef = B1CE1000000000000000001C /* RideCore */; };
+		B1CE1000000000000000001D /* BikeLoggerWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B1CE1000000000000000001E /* BikeLoggerWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B1CE1000000000000000001F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B1CE10000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B1CE10000000000000000024;
+			remoteInfo = BikeLoggerWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		B1CE10000000000000000020 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B1CE1000000000000000001D /* BikeLoggerWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		B1CE10000000000000000004 /* BikeLogger.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BikeLogger.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B1CE10000000000000000007 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		B1CE10000000000000000017 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B1CE1000000000000000001E /* BikeLoggerWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BikeLoggerWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1CE10000000000000000021 /* Widgets-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Widgets-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		B1CE10000000000000000005 /* BikeLogger */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = BikeLogger;
+			sourceTree = "<group>";
+		};
+		B1CE10000000000000000022 /* BikeLoggerWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = BikeLoggerWidgets;
+			sourceTree = "<group>";
+		};
+		B1CE10000000000000000023 /* Common */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Common;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -35,6 +73,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B1CE10000000000000000026 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B1CE1000000000000000001B /* RideCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -42,6 +88,8 @@
 			isa = PBXGroup;
 			children = (
 				B1CE10000000000000000005 /* BikeLogger */,
+				B1CE10000000000000000022 /* BikeLoggerWidgets */,
+				B1CE10000000000000000023 /* Common */,
 				B1CE10000000000000000006 /* Config */,
 				B1CE10000000000000000003 /* Products */,
 			);
@@ -52,6 +100,7 @@
 			children = (
 				B1CE10000000000000000017 /* Info.plist */,
 				B1CE10000000000000000007 /* Signing.xcconfig */,
+				B1CE10000000000000000021 /* Widgets-Info.plist */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -60,6 +109,7 @@
 			isa = PBXGroup;
 			children = (
 				B1CE10000000000000000004 /* BikeLogger.app */,
+				B1CE1000000000000000001E /* BikeLoggerWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -74,13 +124,16 @@
 				B1CE10000000000000000009 /* Sources */,
 				B1CE1000000000000000000A /* Frameworks */,
 				B1CE1000000000000000000B /* Resources */,
+				B1CE10000000000000000020 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				B1CE1000000000000000002A /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				B1CE10000000000000000005 /* BikeLogger */,
+				B1CE10000000000000000023 /* Common */,
 			);
 			name = BikeLogger;
 			packageProductDependencies = (
@@ -90,6 +143,30 @@
 			productName = BikeLogger;
 			productReference = B1CE10000000000000000004 /* BikeLogger.app */;
 			productType = "com.apple.product-type.application";
+		};
+		B1CE10000000000000000024 /* BikeLoggerWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1CE1000000000000000002B /* Build configuration list for PBXNativeTarget "BikeLoggerWidgets" */;
+			buildPhases = (
+				B1CE10000000000000000025 /* Sources */,
+				B1CE10000000000000000026 /* Frameworks */,
+				B1CE10000000000000000027 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B1CE10000000000000000022 /* BikeLoggerWidgets */,
+				B1CE10000000000000000023 /* Common */,
+			);
+			name = BikeLoggerWidgets;
+			packageProductDependencies = (
+				B1CE1000000000000000001C /* RideCore */,
+			);
+			productName = BikeLoggerWidgets;
+			productReference = B1CE1000000000000000001E /* BikeLoggerWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -102,6 +179,9 @@
 				LastUpgradeCheck = 2600;
 				TargetAttributes = {
 					B1CE10000000000000000008 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					B1CE10000000000000000024 = {
 						CreatedOnToolsVersion = 26.0;
 					};
 				};
@@ -125,12 +205,20 @@
 			projectRoot = "";
 			targets = (
 				B1CE10000000000000000008 /* BikeLogger */,
+				B1CE10000000000000000024 /* BikeLoggerWidgets */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		B1CE1000000000000000000B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1CE10000000000000000027 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -147,7 +235,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B1CE10000000000000000025 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B1CE1000000000000000002A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B1CE10000000000000000024 /* BikeLoggerWidgets */;
+			targetProxy = B1CE1000000000000000001F /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		B1CE1000000000000000000D /* Debug */ = {
@@ -262,6 +365,68 @@
 			};
 			name = Release;
 		};
+		B1CE10000000000000000028 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B1CE10000000000000000007 /* Signing.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Widgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = BikeLogger;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.anushiljha.bikelogger.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B1CE10000000000000000029 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B1CE10000000000000000007 /* Signing.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Widgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = BikeLogger;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.anushiljha.bikelogger.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -279,6 +444,15 @@
 			buildConfigurations = (
 				B1CE10000000000000000010 /* Debug */,
 				B1CE10000000000000000011 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B1CE1000000000000000002B /* Build configuration list for PBXNativeTarget "BikeLoggerWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1CE10000000000000000028 /* Debug */,
+				B1CE10000000000000000029 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -306,6 +480,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = B1CE10000000000000000013 /* XCLocalSwiftPackageReference "../Packages/Persistence" */;
 			productName = Persistence;
+		};
+		B1CE1000000000000000001C /* RideCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B1CE10000000000000000012 /* XCLocalSwiftPackageReference "../Packages/RideCore" */;
+			productName = RideCore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -53,7 +53,7 @@ struct RideView: View {
 
     private var speed: some View {
         VStack(spacing: 8) {
-            Text(recorder.speed.map { "\(($0 * 2.23694).formatted(.number.precision(.fractionLength(0)))) mph" } ?? "No speed yet")
+            Text(recorder.speed.map { "\(milesPerHour(fromMetersPerSecond: $0).formatted(.number.precision(.fractionLength(0)))) mph" } ?? "No speed yet")
                 .font(.title)
                 .monospacedDigit()
             Text("GPS fixes: \(recorder.gpsCount)")

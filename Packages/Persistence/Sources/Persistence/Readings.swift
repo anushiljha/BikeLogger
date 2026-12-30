@@ -1,4 +1,5 @@
 import CoreLocation
+import RideCore
 
 /// Readings waiting to be saved. Every time is the sensor's own, in milliseconds since
 /// 1970.
@@ -69,5 +70,14 @@ public struct GPSPoint: Sendable {
         altitudeAccuracy = fix.verticalAccuracy > 0 ? fix.verticalAccuracy : nil
         course = fix.course >= 0 ? fix.course : nil
         courseAccuracy = fix.courseAccuracy >= 0 ? fix.courseAccuracy : nil
+    }
+}
+
+extension RideTrack {
+    public mutating func add(_ point: GPSPoint) {
+        add(
+            time: point.time, place: Place(latitude: point.latitude, longitude: point.longitude),
+            speed: point.speed, course: point.course
+        )
     }
 }

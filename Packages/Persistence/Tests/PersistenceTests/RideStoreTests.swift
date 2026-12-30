@@ -31,6 +31,16 @@ struct RideStoreTests {
         #expect(try store.gpsCount(of: ride) == 3)
     }
 
+    /// After the app dies, the ride's miles and route have to come from here.
+    @Test func theTrackComesBack() throws {
+        try store.save(readings(at: [1010, 1020]), gaps: [], to: ride, battery: nil)
+        let track = try store.track(of: ride)
+        #expect(track.here == Place(latitude: 10, longitude: 20))
+        #expect(track.heading == 90)
+        #expect(track.meters == 0)
+        #expect(track.route.count == 1)
+    }
+
     /// The phone's clock can step back a little. That must not cost the whole save.
     @Test func aRepeatedMillisecondKeepsTheRest() throws {
         try store.save(readings(at: [1010, 1020]), gaps: [], to: ride, battery: nil)

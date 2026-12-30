@@ -11,8 +11,9 @@ and reports every gap when a ride ends.
 ## Where it stands
 
 Early building. The app records a ride, sounds an alert if recording stops, sums the ride up
-when you stop, and sends it to your own PC over a private network. Next come tests on real
-rides, first of all with the phone locked, then distance.
+when you stop, and sends it to your own PC over a private network. During a ride, the Lock
+Screen shows the speed, the miles and the streets around you. Next come tests on real rides,
+first of all with the phone locked.
 
 ## Layout
 
@@ -20,7 +21,7 @@ rides, first of all with the phone locked, then distance.
   Windows, Linux and macOS.
 - `Packages/Persistence`: the rides, in SQLite through GRDB. It needs a Mac. The tables are
   drawn in [the schema](docs/SCHEMA.md).
-- `ios/`: the app, in SwiftUI for iOS 26.
+- `ios/`: the app and its Lock Screen card, in SwiftUI for iOS 26.
 - `tools/`: for the PC, in Python. `receive_rides.py` receives the rides, `make_map.py`
   makes the map for the app, and `read_motion.py` opens a ride's motion in pandas.
 
@@ -61,9 +62,10 @@ PC can't be reached.
 
 ## Making the map
 
-The app will draw the streets around you, with their stop signs, traffic lights and
+The Lock Screen shows the streets around you, with their stop signs, traffic lights and
 crossings. They come from [OpenStreetMap](https://www.openstreetmap.org/copyright), in one
-small file you make on your PC. Nothing is drawn yet; for now the phone only keeps the file.
+small file you make on your PC. Without it, only the way you came is drawn. Volunteers make
+the map and signs are missing from it, so no sign on the screen doesn't mean no stop.
 
 1. Download your whole state's `.osm.pbf` file from
    [Geofabrik](https://download.geofabrik.de). That way the site never learns which part of
@@ -78,4 +80,5 @@ Map data is © OpenStreetMap contributors, under the
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The Funnel typeface has its own,
+[the SIL Open Font License](ios/BikeLoggerWidgets/Fonts/Funnel-OFL.txt).
