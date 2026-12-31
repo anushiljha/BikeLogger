@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 import make_map
-from make_map import CROSSING, LIGHT, NARROW, NO_HEADING, STOP, WIDE
+from make_map import ADDRESS, CROSSING, LIGHT, NARROW, NO_HEADING, PLACE, STOP, STREET, WIDE
 
 # About 3.3 km each way, on the equator, where a degree is as long both ways.
 AREA = ["0", "0", "0.03", "0.03"]
@@ -90,6 +90,12 @@ class Town:
             names = dict(database.execute("SELECT id, name FROM street_name"))
             rows = database.execute("SELECT id, names FROM square").fetchall()
         return {divmod(number, 1000)[::-1]: [names.get(id) for id, in struct.iter_unpack("<H", data)] for number, data in rows}
+
+    def places(self) -> list[tuple[int, str, str, list[tuple[int, int]]]]:
+        """What can be searched for, with its spots in meters."""
+        with closing(sqlite3.connect(self.target)) as database:
+            rows = database.execute("SELECT kind, name, detail, spots FROM place").fetchall()
+        return [(kind, name, detail, list(struct.iter_unpack("<II", spots))) for kind, name, detail, spots in rows]
 
     def shapes(self, name: str) -> dict[tuple[int, int], list[list[tuple[float, float]]]]:
         """The outlines in each square that has any, in meters from the corner of the map."""
@@ -313,12 +319,56 @@ def test_an_island_runs_the_other_way_than_its_lake(town: Town) -> None:
     assert (abs(lake), abs(island)) == (300 * 300, 50 * 40)
 
 
+def test_what_can_be_searched_for(town: Town) -> None:
+    town.way(town.node(100, 50), town.node(1100, 50), highway="residential", name="Oak Street")
+    address = {"addr:housenumber": "12", "addr:street": "Oak Street", "addr:city": "Springfield"}
+    town.node(110, 60, amenity="cafe", name="Joe's", **address)
+    town.outline(*box(200, 60, 20, 10), building="house", **address)
+    town.node(300, 60, shop="books", name="Pages")
+    # Nobody rides to these.
+    town.node(310, 60, power="substation", name="North")
+    town.node(320, 60, highway="bus_stop", name="Oak Street at Elm")
+    town.node(330, 60, **{"addr:housenumber": "14"})
+    town.node(-300, 60, shop="books", name="Too Far West")
+    # An outline that isn't closed.
+    town.way(town.node(400, 60), town.node(420, 60), town.node(420, 80))
+    town.relation("outer", type="multipolygon", amenity="school", name="Broken School")
+    town.make()
+    assert town.places() == [
+        (PLACE, "Joe's", "12 Oak Street", [(110, 60)]),
+        (PLACE, "Pages", "", [(300, 60)]),
+        (ADDRESS, "12 Oak Street", "Springfield", [(210, 65)]),
+        (STREET, "Oak Street", "", [(100, 50), (500, 50), (1000, 50)]),
+    ]
+
+
+def test_a_place_that_is_in_the_map_twice_is_found_once(town: Town) -> None:
+    town.way(town.node(100, 50), town.node(200, 50), highway="residential")
+    town.outline(*box(100, 100, 100, 100), amenity="school", name="Hill School")
+    town.node(160, 150, building="school", name="Hill School", **{"addr:housenumber": "5", "addr:street": "Elm Street"})
+    town.node(900, 150, amenity="school", name="Hill School")
+    town.make()
+    assert town.places() == [
+        (PLACE, "Hill School", "5 Elm Street", [(160, 150)]),
+        (PLACE, "Hill School", "", [(900, 150)]),
+    ]
+
+
+@pytest.mark.parametrize(("text", "words"), [
+    ("Joe's Café", " joes cafe"), ("Joe\N{RIGHT SINGLE QUOTATION MARK}s", " joes"), ("A&W, 1st-Street", " a w 1st street"), ("--", ""),
+])
+def test_words_are_plain(text: str, words: str) -> None:
+    assert make_map.words(text) == words
+
+
 def test_the_same_streets_make_the_same_file(town: Town) -> None:
     """The phone downloads the map again only when its bytes change."""
     for y, name in ((100, "Oak Street"), (200, "Elm Street"), (300, "Ash Street")):
         town.way(town.node(100, y), town.node(2100, y + 800), highway="residential", name=name)
     town.outline(*box(300, 300, 20, 20), building="yes")
     town.outline(*box(400, 300, 900, 700), natural="water")
+    for x in (100, 900):
+        town.node(x, 400, shop="books", name="Pages")
     town.make()
     first = town.target.read_bytes()
     town.make()

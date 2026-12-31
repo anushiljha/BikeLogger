@@ -59,6 +59,49 @@ public final class StreetMap {
         }
     }
 
+    /// What fits what you've typed: first those with all of it in their name, and of those the nearest. Nil if the
+    /// map is from before the search.
+    public func places(_ typed: String, near here: MapPoint, most: Int = 20) throws -> [FoundPlace]? {
+        guard try file.read({ try $0.tableExists("place") }) else { return nil }
+        let typed = TypedPlace(typed)
+        var found = try places(typed, near: here, most: most)
+        if found.isEmpty, let street = typed.withoutNumber { found = try places(street, near: here, most: most) }
+        return try found.map { place in
+            // Two shops of the same name need something to tell them apart.
+            guard place.kind == .place, place.detail.isEmpty else { return place }
+            let street = try area(within: Self.nameReach, of: place.point, hasBuildings: false)
+                .namedLine(near: place.point, within: Self.nameReach)?.name.flatMap(name)
+            return FoundPlace(kind: place.kind, name: place.name, detail: street ?? "", point: place.point)
+        }
+    }
+
+    private func places(_ typed: TypedPlace, near here: MapPoint, most: Int) throws -> [FoundPlace] {
+        guard !typed.beginnings.isEmpty else { return [] }
+        // They're only letters and digits, so none means something to LIKE.
+        func fits(_ column: String) -> String {
+            typed.beginnings.map { "(" + $0.map { "\(column) LIKE '% \($0)%'" }.joined(separator: " OR ") + ")" }.joined(separator: " AND ")
+        }
+        let rows = try file.read { db in
+            try Row.fetchAll(db, sql: "SELECT *, \(fits("words")) AS is_name FROM place WHERE \(fits("(words || more)"))")
+        }
+        let found = rows.compactMap { row -> (place: FoundPlace, isName: Bool, meters: Double)? in
+            guard let kind = FoundPlace.Kind(rawValue: row["kind"]) else { return nil }
+            let spots = Self.spots([UInt8](row["spots"] as Data))
+            guard let point = spots.min(by: { Self.meters($0, here) < Self.meters($1, here) }) else { return nil }
+            return (FoundPlace(kind: kind, name: row["name"], detail: row["detail"], point: point), row["is_name"], Self.meters(point, here))
+        }
+        return found.sorted { $0.isName == $1.isName ? $0.meters < $1.meters : $0.isName }.prefix(most).map(\.place)
+    }
+
+    private static func meters(_ a: MapPoint, _ b: MapPoint) -> Double { hypot(a.x - b.x, a.y - b.y) }
+
+    private static func spots(_ bytes: [UInt8]) -> [MapPoint] {
+        func number(at index: Int) -> Double {
+            Double((0..<4).reduce(0) { $0 + Int(bytes[index + $1]) << (8 * $1) })
+        }
+        return stride(from: 0, to: bytes.count - 7, by: 8).map { MapPoint(x: number(at: $0), y: number(at: $0 + 4)) }
+    }
+
     private func name(_ id: Int) throws -> String? {
         try file.read { db in
             try String.fetchOne(db, sql: "SELECT name FROM street_name WHERE id = ?", arguments: [id])

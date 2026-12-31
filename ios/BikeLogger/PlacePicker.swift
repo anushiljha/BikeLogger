@@ -1,8 +1,8 @@
 import RideCore
 import SwiftUI
 
-/// Sets Home or another place you keep: move the map until the pin is there. It's the app's own map, so nobody
-/// is told where you live.
+/// Sets Home or another place you keep: search for it, and move the map until the pin is there. Both go by the
+/// app's own map, so nobody is told where you live.
 struct PlacePicker: View {
     enum Kind: Identifiable, Hashable {
         case home, new
@@ -17,6 +17,10 @@ struct PlacePicker: View {
     let home: HomeModel
     @State private var map = MovingMap()
     @State private var street: String?
+    @State private var isSearching = false
+    @State private var typed = ""
+    /// Nil if your PC hasn't sent a map with places yet.
+    @State private var found: [FoundPlace]? = []
     @State private var isNaming = false
     @State private var name = ""
     @Environment(\.colorScheme) private var colorScheme
@@ -24,25 +28,19 @@ struct PlacePicker: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                picture
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(words).font(.reading).foregroundStyle(Color(.ink))
-                    Button {
-                        if kind == .home { keep("Home") } else { isNaming = true }
-                    } label: {
-                        Text(kind == .home ? "Home is here" : "Keep this place").font(.strong).frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .tint(Color(.plate))
-                    .foregroundStyle(.white)
-                    .disabled(map.streets == nil || map.move == nil)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(24)
+            ZStack {
+                // The keyboard covers the button, so that the map stays as it was.
+                setting.ignoresSafeArea(.keyboard)
+                if isSearching { results }
             }
             .background(Color(.page))
+            .searchable(
+                text: $typed, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "Address, street or place"
+            )
+            .autocorrectionDisabled()
+            .onChange(of: typed) { search() }
+            .onChange(of: isSearching) { search() }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
@@ -56,6 +54,27 @@ struct PlacePicker: View {
         .onAppear(perform: open)
     }
 
+    private var setting: some View {
+        VStack(spacing: 0) {
+            picture
+            VStack(alignment: .leading, spacing: 16) {
+                Text(words).font(.reading).foregroundStyle(Color(.ink))
+                Button {
+                    if kind == .home { keep("Home") } else { isNaming = true }
+                } label: {
+                    Text(kind == .home ? "Home is here" : "Keep this place").font(.strong).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .tint(Color(.plate))
+                .foregroundStyle(.white)
+                .disabled(map.streets == nil || map.move == nil)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(24)
+        }
+    }
+
     private var title: String {
         switch kind {
         case .home: "Home"
@@ -67,8 +86,67 @@ struct PlacePicker: View {
     private var words: String {
         if map.move == nil { return "The map needs to know where you are first. Open Home, and come back here." }
         if map.streets == nil { return "Your PC hasn't sent the map yet. Tap Sync now in Settings." }
-        return street.map { "Move the map until the pin is there. It's by \($0) now." } ?? "Move the map until the pin is there."
+        return street.map { "Search, or move the map until the pin is there. It's by \($0) now." }
+            ?? "Search, or move the map until the pin is there."
     }
+
+    // MARK: Search
+
+    /// One letter would find half of the map.
+    private var isTooShort: Bool { typed.count < 2 }
+
+    private var results: some View {
+        List(found ?? [], id: \.self) { place in
+            Button { go(to: place) } label: { row(for: place) }.listRowBackground(Color(.page))
+        }
+        .listStyle(.plain)
+        .background(Color(.page))
+        .overlay {
+            if found == nil {
+                ContentUnavailableView(
+                    "Search needs a new map", systemImage: "map", description: Text("Your PC hasn't sent it yet. Tap Sync now in Settings.")
+                )
+            } else if found == [], !isTooShort {
+                ContentUnavailableView.search(text: typed)
+            }
+        }
+    }
+
+    private func row(for place: FoundPlace) -> some View {
+        HStack {
+            VStack(alignment: .leading) {
+                Text(place.name).font(.strong).foregroundStyle(Color(.ink))
+                if !place.detail.isEmpty { Text(place.detail).font(.reading).foregroundStyle(Color(.inkSoft)) }
+            }
+            Spacer()
+            if let here {
+                Text("\(milesText(hypot(place.point.x - here.x, place.point.y - here.y))) mi")
+                    .font(.reading).foregroundStyle(Color(.inkSoft)).monospacedDigit()
+            }
+        }
+        .contentShape(.rect)
+    }
+
+    private var here: MapPoint? {
+        guard let here = home.here, let grid = map.grid else { return nil }
+        return grid.point(here)
+    }
+
+    private func search() {
+        guard let streets = map.streets, let middle = here ?? map.move?.to.middle else { return found = nil }
+        do { found = try streets.places(isTooShort ? "" : typed, near: middle) } catch { found = [] }
+    }
+
+    private func go(to place: FoundPlace) {
+        map.jump(to: HomeCamera(middle: place.point, spot: Self.spot, scale: 0.6))
+        // A street or an address says where it is, but not what you call it.
+        if kind == .new { name = place.kind == .place ? place.name : "" }
+        typed = ""
+        isSearching = false
+        readStreet()
+    }
+
+    // MARK: The map
 
     private var picture: some View {
         TimelineView(.animation(paused: !map.isMoving)) { timeline in
