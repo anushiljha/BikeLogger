@@ -34,3 +34,4 @@ exports/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+rough_roads.html

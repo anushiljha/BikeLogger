@@ -26,7 +26,8 @@ Apple Maps' bike routes to a place. Next come tests on real rides.
   drawn in [the schema](docs/SCHEMA.md).
 - `ios/`: the app and its Lock Screen card, in SwiftUI for iOS 26.
 - `tools/`: for the PC, in Python. `receive_rides.py` receives the rides, `make_map.py`
-  makes the map for the app, and `read_motion.py` opens a ride's motion in pandas.
+  makes the map for the app, `read_motion.py` opens a ride's motion in pandas, and
+  `rough_roads.py` draws how rough the roads are.
 
 ## Running the checks
 
@@ -91,6 +92,19 @@ from it, so no sign on the screen doesn't mean no stop.
 
 Map data is © OpenStreetMap contributors, under the
 [Open Database License](https://opendatacommons.org/licenses/odbl/).
+
+## Drawing the rough roads
+
+`tools/rough_roads.py` colors the streets you've ridden by how much they shook the bike:
+
+```
+python tools/rough_roads.py <rides folder> <map.sqlite> <page.html>
+```
+
+It writes one page for the browser, which asks nothing from the internet. Point at a street for each
+ride's number, or pick one of the roughest places. The script also prints how well a ride agrees with the
+others on the same streets. Keep the page out of the repo, because it shows where you ride. How it measures
+is described at the top of the script.
 
 ## License
 

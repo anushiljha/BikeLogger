@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rough roads</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: #EEF0F3; --road: #CDD2D9; --water: #D5E0EA; --park: #E0E7E0;
+    --ink: #0B0B0C; --ink-soft: #4F555D;
+    --level-0: #DE917C; --level-1: #C4553B; --level-2: #8F2A18; --level-3: #4A0F06;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #10151C; --road: #36414F; --water: #17222F; --park: #15201D;
+      --ink: #F2F5F9; --ink-soft: #A7B1BE;
+      --level-0: #8A3B2B; --level-1: #C05A42; --level-2: #EA9279; --level-3: #FFDDD2;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh; display: grid; grid-template-columns: 19rem 1fr;
+    background: var(--page); color: var(--ink); font: 15px/1.45 "Funnel Sans", "Segoe UI", system-ui, sans-serif;
+  }
+  aside { padding: 1.25rem; overflow-y: auto; border-right: 1px solid var(--road); }
+  h1 { font-size: 1.4rem; line-height: 1.2; margin: 0 0 1.25rem; }
+  h2 { font-size: 1rem; margin: 1.75rem 0 .4rem; }
+  p { margin: .5rem 0; }
+  small, .soft { color: var(--ink-soft); font-size: .85rem; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-weight: normal; color: var(--ink-soft); font-size: .85rem; }
+  th, td { padding: .3rem .5rem .3rem 0; }
+  th:not(:first-child), td:not(:first-child) { text-align: right; padding-right: 0; }
+  #worst tr + tr { border-top: 1px solid var(--road); }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .key { display: inline-block; width: 1.75rem; height: 7px; margin-right: .6rem; vertical-align: middle; }
+  .key.once { height: 3px; }
+  svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; user-select: none; }
+  svg path { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: butt; stroke-linejoin: round; }
+  #ground .street { stroke: var(--road); stroke-width: 2.5; }
+  #ground .path { stroke: var(--road); stroke-width: 1; }
+  #ground .water { fill: var(--water); }
+  #ground .park { fill: var(--park); }
+  #ridden .many { stroke-width: 7; }
+  #ridden .once { stroke-width: 3; }
+  #touch path { stroke: transparent; stroke-width: 18; pointer-events: stroke; }
+  #touch path:hover { stroke: var(--ink); stroke-opacity: .18; }
+  #numbers { pointer-events: none; }
+  #numbers circle { fill: var(--ink); stroke: var(--page); stroke-width: 2; }
+  #numbers text { fill: var(--page); font-size: 12px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+  #tip { position: fixed; pointer-events: none; background: var(--page); border: 1px solid var(--ink-soft); padding: .5rem .7rem; }
+  #tip table { width: auto; }
+  #tip td:first-child { padding-right: 1.5rem; }
+</style>
+
+<aside>
+  <h1>Rough roads</h1>
+  <table id="levels"><tr><th>Shaking at 12 mph<th>m/s²</table>
+  <p class="soft"><span class="key once" style="background: var(--ink-soft)"></span>Thin: only one ride so far</p>
+  <h2>Roughest places</h2>
+  <p class="soft" id="none" hidden>None yet. A place needs two rides to be listed.</p>
+  <table id="worst"><tr><th>Show<th>m/s²<th>Rides</table>
+  <p><button id="all">Whole map</button></p>
+  <p><small>© OpenStreetMap contributors</small></p>
+</aside>
+<svg id="map" role="img" aria-label="Map of the roads you've ridden, colored by how rough they are">
+  <g id="ground"></g><g id="ridden"></g><g id="touch"></g><g id="numbers"></g>
+</svg>
+<div id="tip" hidden></div>
+
+<script>
+const data = {/* the picture */};
+const map = document.getElementById("map"), tip = document.getElementById("tip");
+let box = [...data.box];
+
+function add(parent, name, attributes = {}, text = "") {
+  const inSvg = parent instanceof SVGElement;
+  const element = inSvg ? document.createElementNS("http://www.w3.org/2000/svg", name) : document.createElement(name);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  element.textContent = text;
+  parent.append(element);
+  return element;
+}
+
+function show(next) {
+  box = next;
+  map.setAttribute("viewBox", box.join(" "));
+  // The numbers keep their size when the map grows.
+  const meter = map.getScreenCTM().a;
+  for (const number of document.getElementById("numbers").children) {
+    number.setAttribute("transform", `translate(${number.dataset.x} ${number.dataset.y}) scale(${1 / meter})`);
+  }
+}
+
+for (const kind of ["park", "water", "path", "street"]) {
+  add(document.getElementById("ground"), "path", { class: kind, d: data.ground[kind] });
+}
+
+data.levels.forEach(([name, from], index) => {
+  const next = data.levels[index + 1];
+  const row = add(document.getElementById("levels"), "tr");
+  const label = add(row, "td");
+  add(label, "span", { class: "key", style: `background: var(--level-${index})` });
+  label.append(name);
+  add(row, "td", {}, !next ? `over ${from}` : from ? `${from} to ${next[1]}` : `under ${next[1]}`);
+});
+
+for (const stretch of data.stretches) {
+  add(document.getElementById("ridden"), "path", {
+    class: stretch.rides.length > 1 ? "many" : "once", d: stretch.path, style: `stroke: var(--level-${stretch.level})`,
+  });
+  const touch = add(document.getElementById("touch"), "path", { d: stretch.path });
+  touch.addEventListener("pointermove", event => {
+    tip.replaceChildren();
+    add(tip, "strong", {}, `${data.levels[stretch.level][0]}, ${stretch.shaking.toFixed(1)} m/s²`);
+    const rides = add(tip, "table");
+    for (const [day, shaking] of stretch.rides) {
+      const row = add(rides, "tr");
+      add(row, "td", {}, day);
+      add(row, "td", {}, shaking.toFixed(1));
+    }
+    tip.hidden = false;
+    tip.style.left = `${Math.min(event.clientX + 16, innerWidth - tip.offsetWidth - 8)}px`;
+    tip.style.top = `${Math.min(event.clientY + 16, innerHeight - tip.offsetHeight - 8)}px`;
+  });
+  touch.addEventListener("pointerleave", () => { tip.hidden = true; });
+}
+
+document.getElementById("none").hidden = data.worst.length > 0;
+document.getElementById("worst").hidden = data.worst.length === 0;
+data.worst.forEach((index, place) => {
+  const { x, y, shaking, rides } = data.stretches[index];
+  const row = add(document.getElementById("worst"), "tr");
+  const button = add(add(row, "td"), "button", {}, `Place ${place + 1}`);
+  button.addEventListener("click", () => show([x - 250, y - 250, 500, 500]));
+  add(row, "td", {}, shaking.toFixed(1));
+  add(row, "td", {}, rides.length);
+  const number = add(document.getElementById("numbers"), "g", { "data-x": x, "data-y": y });
+  add(number, "circle", { r: 10 });
+  add(number, "text", {}, place + 1);
+});
+
+document.getElementById("all").addEventListener("click", () => show([...data.box]));
+map.addEventListener("wheel", event => {
+  event.preventDefault();
+  const at = new DOMPoint(event.clientX, event.clientY).matrixTransform(map.getScreenCTM().inverse());
+  const by = Math.exp(event.deltaY / 500);
+  const [x, y, width, height] = box;
+  if (width * by < 100 || width * by > data.box[2] * 2) return;
+  show([at.x - (at.x - x) * by, at.y - (at.y - y) * by, width * by, height * by]);
+}, { passive: false });
+map.addEventListener("pointermove", event => {
+  if (!event.buttons) return;
+  const meter = map.getScreenCTM().a;
+  show([box[0] - event.movementX / meter, box[1] - event.movementY / meter, box[2], box[3]]);
+});
+addEventListener("resize", () => show(box));
+show(box);
+</script>
+</html>
