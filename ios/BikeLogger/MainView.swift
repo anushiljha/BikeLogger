@@ -9,6 +9,8 @@ struct MainView: View {
     let sender: RideSender
     @State private var rides: [PastRide] = []
     @State private var problem: String?
+    @State private var splash = SplashScreen.Stage.playing
+    @State private var startSign = CGRect.zero
     @AppStorage("appearance") private var appearance = Appearance.system
     @Environment(\.scenePhase) private var scenePhase
 
@@ -26,7 +28,7 @@ struct MainView: View {
             } else {
                 TabView {
                     Tab("Home", systemImage: "house") {
-                        HomeView(recorder: recorder, rides: rides)
+                        HomeView(recorder: recorder, rides: rides, startSign: $startSign)
                     }
                     Tab("Rides", systemImage: "bicycle") {
                         RidesView(rides: rides, problem: problem)
@@ -37,12 +39,21 @@ struct MainView: View {
                 }
             }
         }
+        // Never over a ride, such as one that carries on after a crash.
+        .overlay {
+            if splash != .over, recorder.ride == nil {
+                SplashScreen(store: store, sign: startSign, stage: $splash)
+            }
+        }
+        .statusBarHidden(splash == .playing && recorder.ride == nil)
         // Color is kept for when something is wrong.
         .tint(.primary)
         .shareSheet(for: recorder.exportedFile) { recorder.shareSheetClosed() }
         .onChange(of: appearance) { appearance.apply() }
-        .onChange(of: scenePhase, initial: true) {
+        .onChange(of: scenePhase, initial: true) { before, _ in
             appearance.apply()
+            // Coming back to the app doesn't play it. While it starts, iOS can say background too.
+            if scenePhase == .background, before != .background { splash = .over }
             if scenePhase == .active {
                 recorder.appOpened()
                 readRides()
@@ -52,7 +63,10 @@ struct MainView: View {
                 }
             }
         }
-        .onChange(of: recorder.ride) { readRides() }
+        .onChange(of: recorder.ride) {
+            splash = .over
+            readRides()
+        }
     }
 
     /// Not during a ride, to spare the battery.

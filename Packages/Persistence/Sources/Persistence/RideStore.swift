@@ -176,19 +176,33 @@ public struct RideStore: Sendable {
 
     /// Where the ride has been so far.
     public func track(of ride: Ride) throws -> RideTrack {
-        try writer.read { db in
-            var track = RideTrack()
-            let rows = try Row.fetchCursor(
-                db, sql: "SELECT t_ms, lat, lon, speed_mps, course_deg FROM gps_point WHERE ride_id = ? ORDER BY t_ms",
-                arguments: [ride.id]
+        try writer.read { db in try track(of: ride.id, in: db) }
+    }
+
+    private func track(of ride: Int64, in db: Database) throws -> RideTrack {
+        var track = RideTrack()
+        let rows = try Row.fetchCursor(
+            db, sql: "SELECT t_ms, lat, lon, speed_mps, course_deg FROM gps_point WHERE ride_id = ? ORDER BY t_ms",
+            arguments: [ride]
+        )
+        while let row = try rows.next() {
+            track.add(
+                time: row["t_ms"], place: Place(latitude: row["lat"], longitude: row["lon"]),
+                speed: row["speed_mps"], course: row["course_deg"]
             )
-            while let row = try rows.next() {
-                track.add(
-                    time: row["t_ms"], place: Place(latitude: row["lat"], longitude: row["lon"]),
-                    speed: row["speed_mps"], course: row["course_deg"]
-                )
+        }
+        return track
+    }
+
+    /// The way of the newest finished ride that's at least this long, for the splash screen.
+    public func lastRoute(atLeast meters: Double) async throws -> [Place]? {
+        try await writer.read { db in
+            let rides = try Int64.fetchAll(db, sql: "SELECT id FROM ride WHERE end_ms IS NOT NULL ORDER BY start_ms DESC")
+            for ride in rides {
+                let track = try track(of: ride, in: db)
+                if track.meters >= meters { return track.route }
             }
-            return track
+            return nil
         }
     }
 

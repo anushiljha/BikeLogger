@@ -6,6 +6,8 @@ import SwiftUI
 struct HomeView: View {
     let recorder: RideRecorder
     let rides: [PastRide]
+    /// Where the Start ride sign is on the screen. The splash screen folds into it.
+    @Binding var startSign: CGRect
 
     var body: some View {
         // Redrawn every second, because iOS doesn't tell SwiftUI when location is allowed.
@@ -52,15 +54,16 @@ struct HomeView: View {
             HStack {
                 Text("Start ride")
                 Spacer()
-                Image(systemName: "location.north.fill").rotationEffect(.degrees(90))
+                RiderArrow().frame(width: 22, height: 23)
             }
             .font(.title2.bold())
             .foregroundStyle(Color(.page))
             .padding(.leading, 28)
-            .padding(.trailing, 48)
+            .padding(.trailing, DirectionSign.arrowMargin)
             .frame(minHeight: 72)
             .background(.primary, in: DirectionSign())
             .overlay(DirectionSign().stroke(Color(.page).opacity(0.55), lineWidth: 2).padding(6))
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { startSign = $0 }
         }
         .buttonStyle(.plain)
         .disabled(!canStart)
@@ -69,21 +72,37 @@ struct HomeView: View {
 
 /// A road sign that points right.
 nonisolated struct DirectionSign: Shape {
-    func path(in rect: CGRect) -> Path {
+    static let radius = 12.0
+    /// From the tip of the sign to the tip of its arrow.
+    static let arrowMargin = 48.0
+
+    /// Clockwise from the top left, with the tip third.
+    static func corners(in rect: CGRect) -> [CGPoint] {
         let shoulder = rect.maxX - rect.height * 0.47
-        let corners = [
+        return [
             CGPoint(x: rect.minX, y: rect.minY),
             CGPoint(x: shoulder, y: rect.minY),
             CGPoint(x: rect.maxX, y: rect.midY),
             CGPoint(x: shoulder, y: rect.maxY),
             CGPoint(x: rect.minX, y: rect.maxY),
         ]
-        var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
-        for (corner, next) in zip(corners, corners.dropFirst() + corners.prefix(1)) {
-            path.addArc(tangent1End: corner, tangent2End: next, radius: 12)
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let corners = Self.corners(in: rect)
+        return Path(corners: corners, radii: corners.map { _ in Self.radius })
+    }
+}
+
+nonisolated extension Path {
+    /// A closed shape with round corners.
+    init(corners: [CGPoint], radii: [Double]) {
+        self.init()
+        let first = corners[0], last = corners[corners.count - 1]
+        move(to: CGPoint(x: (first.x + last.x) / 2, y: (first.y + last.y) / 2))
+        for (index, corner) in corners.enumerated() {
+            addArc(tangent1End: corner, tangent2End: corners[(index + 1) % corners.count], radius: radii[index])
         }
-        path.closeSubpath()
-        return path
+        closeSubpath()
     }
 }
