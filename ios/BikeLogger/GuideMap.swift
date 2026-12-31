@@ -30,7 +30,7 @@ struct GuideMap: View {
                 .annotationTitles(.hidden)
             }
         }
-        .mapStyle(.standard(pointsOfInterest: .excludingAll))
+        .mapStyle(.bikeRoute)
         .mapControlVisibility(.hidden)
         // The map puts its middle in the middle of what's left, which is where you are.
         .safeAreaPadding(isWholeRoute

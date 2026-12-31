@@ -52,7 +52,7 @@ struct RoutesView: View {
             if let place { DestinationPin(place: place) }
             UserAnnotation()
         }
-        .mapStyle(.standard(pointsOfInterest: .excludingAll))
+        .mapStyle(.bikeRoute)
         // The pin stands up from the end of the line.
         .safeAreaPadding(EdgeInsets(top: 60, leading: 30, bottom: 20, trailing: 30))
         .frame(minHeight: 220, maxHeight: .infinity)
@@ -70,13 +70,15 @@ struct RoutesView: View {
                         Text(route.notes).font(.reading).foregroundStyle(Color(.inkSoft))
                     }
                 }
+                // Two routes can differ only at the end of their notes.
+                .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if index == picked { Image(systemName: "checkmark").font(.strong).foregroundStyle(Color(.ink)) }
             }
             .multilineTextAlignment(.leading)
             .padding(.vertical, 10)
             .contentShape(.rect)
-            .overlay(alignment: .bottom) { Divider() }
+            .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 0.5) }
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(index == picked ? .isSelected : [])
@@ -143,6 +145,11 @@ nonisolated struct Pin: Shape {
             CGAffineTransform(translationX: rect.midX - 16 * scale, y: rect.midY - 23.5 * scale).scaledBy(x: scale, y: scale)
         )
     }
+}
+
+extension MapStyle {
+    /// Quieter than usual, so the route stands out.
+    static var bikeRoute: MapStyle { .standard(emphasis: .muted, pointsOfInterest: .excludingAll) }
 }
 
 extension StrokeStyle {

@@ -107,7 +107,7 @@ public struct Directions: Equatable, Sendable {
         default: kind(ofBendAt: meters)
         }
         // "Use the crosswalk and turn left onto" says more than the arrow, and "the path" is no name.
-        let isName = parts.count == 2 && !action.contains(" and ") && parts[1].first?.isUppercase == true
+        let isName = parts.count == 2 && !action.contains(" and ") && parts[1].first?.isLowercase == false
         return Turn(kind: kind, words: isName ? parts[1] : words, meters: meters)
     }
 

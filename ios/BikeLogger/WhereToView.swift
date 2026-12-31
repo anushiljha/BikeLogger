@@ -28,12 +28,14 @@ struct WhereToView: View {
                     .navigationLinkIndicatorVisibility(.hidden)
                     .listRowBackground(Color.clear)
                 }
+                .listSectionSeparator(.hidden, edges: .top)
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(Color(.page))
             .navigationTitle("Where to?")
             .searchable(text: $search.text, prompt: "A place or an address")
+            .searchPresentationToolbarBehavior(.avoidHidingContent)
         }
         .onAppear { search.lookAround(recorder.lastKnownPlace) }
     }

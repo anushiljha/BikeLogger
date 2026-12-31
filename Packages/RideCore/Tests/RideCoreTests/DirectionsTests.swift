@@ -37,6 +37,7 @@ struct DirectionsTests {
     @Test func onlyAStreetsNameStandsAlone() throws {
         func words(_ sentence: String) throws -> String { try toTheLibrary(sentence).turns[0].words }
         #expect(try words("Turn right onto Grove Street") == "Grove Street")
+        #expect(try words("Turn right onto 21st St") == "21st St")
         #expect(try words("Turn right onto the path") == "Turn right onto the path")
         #expect(try words("Turn right") == "Turn right")
         #expect(try words("Use the crosswalk and turn right onto Grove Street") == "Use the crosswalk and turn right onto Grove Street")
