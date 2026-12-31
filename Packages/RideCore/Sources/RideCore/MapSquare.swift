@@ -36,6 +36,10 @@ public struct MapGrid: Equatable, Sendable {
         MapPoint(x: (place.longitude - west) * xPerDegree, y: (place.latitude - south) * yPerDegree)
     }
 
+    func place(_ point: MapPoint) -> Place {
+        Place(latitude: south + point.y / yPerDegree, longitude: west + point.x / xPerDegree)
+    }
+
     /// The squares that hold anything within `meters` of `point`.
     public static func squares(within meters: Double, of point: MapPoint) -> [Int] {
         func indexes(_ value: Double) -> ClosedRange<Int> {

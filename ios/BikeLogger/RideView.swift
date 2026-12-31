@@ -4,6 +4,7 @@ import SwiftUI
 /// A ride that is running: the map, how fast, how far, and how much has really been saved.
 struct RideView: View {
     let recorder: RideRecorder
+    let guide: RideGuide
     @State private var isWholeRoute = false
 
     var body: some View {
@@ -12,7 +13,18 @@ struct RideView: View {
             let isRecording = recorder.status != .notRecording
             let colors = isRecording ? RideColors.normal : .alarm
             VStack(alignment: .leading, spacing: 24) {
-                words(colors)
+                if guide.follower == nil {
+                    words(colors)
+                } else if isRecording && recorder.canUseLocation && recorder.problem == nil {
+                    TurnSign(guide: guide, isWholeRoute: isWholeRoute).padding(.horizontal, -12)
+                } else {
+                    // What's wrong with the recording matters more than the next turn.
+                    words(colors)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(colors.page, in: .rect(cornerRadius: 14))
+                        .padding(.horizontal, -12)
+                }
                 Spacer()
                 numbers(colors)
                 HStack {
@@ -26,18 +38,43 @@ struct RideView: View {
             .padding(.top, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
-                LiveMap(
-                    recorder: recorder, isWholeRoute: isWholeRoute,
-                    isRecording: isRecording, isPaused: recorder.isPaused, colors: colors
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .ignoresSafeArea()
+                map(isRecording: isRecording, colors)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .ignoresSafeArea()
             }
             .background(colors.page)
         }
         // Otherwise iOS turns the screen off after a while. The side button still does.
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    @ViewBuilder private func map(isRecording: Bool, _ colors: RideColors) -> some View {
+        if guide.follower == nil {
+            LiveMap(
+                recorder: recorder, isWholeRoute: isWholeRoute,
+                isRecording: isRecording, isPaused: recorder.isPaused, colors: colors
+            )
+        } else {
+            GuideMap(recorder: recorder, guide: guide, isWholeRoute: isWholeRoute)
+                .overlay(alignment: .bottomTrailing) { if isWholeRoute { endButton.padding(12) } }
+        }
+    }
+
+    private var endButton: some View {
+        Button {
+            guide.end()
+            isWholeRoute = false
+        } label: {
+            Text("End directions")
+                .font(.custom("FunnelSans-Bold", fixedSize: 18))
+                .foregroundStyle(Color(.ink))
+                .padding(.horizontal, 18)
+                .frame(height: 48)
+                .background(Color(.card), in: .rect(cornerRadius: 8))
+                .overlay { RoundedRectangle(cornerRadius: 8).stroke(Color(.ink), lineWidth: 2.5) }
+        }
+        .buttonStyle(.plain)
     }
 
     private func words(_ colors: RideColors) -> some View {
@@ -84,10 +121,14 @@ struct RideView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: 10) {
-                SmallNumber(
-                    value: milesText(recorder.savedMeters),
-                    unit: recorder.status == .notRecording ? "miles safe" : "miles", colors: colors
-                )
+                if let follower = guide.follower, !follower.isThere, recorder.status != .notRecording {
+                    SmallNumber(value: milesText(follower.metersToGo), unit: "miles to go", colors: colors)
+                } else {
+                    SmallNumber(
+                        value: milesText(recorder.savedMeters),
+                        unit: recorder.status == .notRecording ? "miles safe" : "miles", colors: colors
+                    )
+                }
                 SmallNumber(
                     value: clockText(seconds: (recorder.coverage?.recorded ?? 0) / 1000), unit: "recorded", colors: colors
                 )

@@ -59,27 +59,30 @@ struct HomeView: View {
     private var newMeters: Double { thisWeek.reduce(0) { $0 + (newRoads[$1.id]?.meters ?? 0) } }
 
     private var startButton: some View {
-        // A new ride can't be saved until the copy is finished.
-        let canStart = recorder.canUseLocation && !recorder.isExporting && !recorder.isFull
-        return Button { recorder.start() } label: {
-            HStack {
-                Text("Start ride")
-                Spacer()
-                RiderArrow().frame(width: 22, height: 23).foregroundStyle(.white)
-            }
-            .font(.sign)
-            .foregroundStyle(Color(.page))
-            .padding(.leading, 28)
-            .padding(.trailing, DirectionSign.arrowMargin)
-            .frame(minHeight: 72)
-            .background {
-                DirectionSignPlate()
-                PaintedTip()
-            }
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { startSign = $0 }
+        Button { recorder.start() } label: {
+            StartSign().onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { startSign = $0 }
         }
         .buttonStyle(.plain)
-        .disabled(!canStart)
+        .disabled(!recorder.canStart)
+    }
+}
+
+struct StartSign: View {
+    var body: some View {
+        HStack {
+            Text("Start ride")
+            Spacer()
+            RiderArrow().frame(width: 22, height: 23).foregroundStyle(.white)
+        }
+        .font(.sign)
+        .foregroundStyle(Color(.page))
+        .padding(.leading, 28)
+        .padding(.trailing, DirectionSign.arrowMargin)
+        .frame(minHeight: 72)
+        .background {
+            DirectionSignPlate()
+            PaintedTip()
+        }
     }
 }
 
