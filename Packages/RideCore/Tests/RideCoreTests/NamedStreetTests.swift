@@ -30,8 +30,10 @@ struct NamedStreetTests {
     }
 
     @Test func aStreetThatRunsInACircleEnds() throws {
-        let circle = (0...12).map { step in
-            (Int(200 + 100 * cos(Double(step) * .pi / 6)), Int(200 + 100 * sin(Double(step) * .pi / 6)))
+        let circle = (0...12).map { step -> (Int, Int) in
+            let angle = Double(step) * Double.pi / 6
+            let x = 200 + 100 * cos(angle), y = 200 + 100 * sin(angle)
+            return (Int(x), Int(y))
         }
         let map = squares([(1, Array(circle[0...6])), (1, Array(circle[6...12]))])
         let street = try #require(map.namedStreet(near: MapPoint(x: 200, y: 300), within: 50))
