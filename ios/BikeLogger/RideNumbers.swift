@@ -1,3 +1,4 @@
+import RideCore
 import SwiftUI
 
 /// The number to read at a glance.
