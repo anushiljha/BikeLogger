@@ -12,7 +12,7 @@ public struct Place: Equatable, Sendable {
 public struct RideTrack: Sendable {
     /// In m/s. A parked phone's position wanders, and one of the December rides would have
     /// gained most of a mile that way. So a step only counts if a fix at one end is faster.
-    private static let moving = 1.0
+    static let moving = 1.0
 
     public private(set) var meters = 0.0
     public private(set) var here: Place?
