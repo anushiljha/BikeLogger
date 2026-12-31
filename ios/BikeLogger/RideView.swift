@@ -5,6 +5,7 @@ import SwiftUI
 struct RideView: View {
     let recorder: RideRecorder
     let guide: RideGuide
+    let home: HomeModel
     @State private var isWholeRoute = false
 
     var body: some View {
@@ -52,7 +53,7 @@ struct RideView: View {
     @ViewBuilder private func map(isRecording: Bool, _ colors: RideColors) -> some View {
         if guide.follower == nil {
             LiveMap(
-                recorder: recorder, isWholeRoute: isWholeRoute,
+                recorder: recorder, start: home.here, startHeading: home.heading, isWholeRoute: isWholeRoute,
                 isRecording: isRecording, isPaused: recorder.isPaused, colors: colors
             )
         } else {

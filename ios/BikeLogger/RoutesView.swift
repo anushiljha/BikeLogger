@@ -2,9 +2,34 @@ import MapKit
 import RideCore
 import SwiftUI
 
+/// Where to look for bike routes to.
+enum Destination: Hashable {
+    /// From Apple's search. It has no place yet, only its words.
+    case found(MKLocalSearchCompletion)
+    /// From Home's map.
+    case target(HomeModel.Target)
+
+    var name: String {
+        switch self {
+        case .found(let words): words.title
+        case .target(let target): target.name
+        }
+    }
+
+    /// Apple isn't told what a place from Home's map is called.
+    func find() async throws -> MKMapItem? {
+        switch self {
+        case .found(let words):
+            try await MKLocalSearch(request: MKLocalSearch.Request(completion: words)).start().mapItems.first
+        case .target(let target):
+            MKMapItem(location: CLLocation(latitude: target.place.latitude, longitude: target.place.longitude), address: nil)
+        }
+    }
+}
+
 /// Apple's bike routes to a place. You pick one and start.
 struct RoutesView: View {
-    let found: MKLocalSearchCompletion
+    let destination: Destination
     let recorder: RideRecorder
     let guide: RideGuide
     @State private var place: MKMapItem?
@@ -16,7 +41,7 @@ struct RoutesView: View {
         VStack(spacing: 0) {
             map
             VStack(alignment: .leading, spacing: 0) {
-                Text(found.title).font(.heading).foregroundStyle(Color(.ink)).padding(.bottom, 4)
+                Text(destination.name).font(.heading).foregroundStyle(Color(.ink)).padding(.bottom, 4)
                 if let problem = problem ?? recorder.problem {
                     Text(problem).font(.reading).foregroundStyle(Color(.warn))
                     if routes.isEmpty {
@@ -30,6 +55,7 @@ struct RoutesView: View {
                     Button(action: start) { StartSign() }
                         .buttonStyle(.plain)
                         .disabled(!recorder.canStart)
+                        .frame(maxWidth: .infinity)
                         .padding(.top, 24)
                 }
             }
@@ -49,7 +75,7 @@ struct RoutesView: View {
                 MapPolyline(coordinates: routes[index].directions.line.map { CLLocationCoordinate2D($0) })
                     .stroke(Color(index == picked ? .wayThere : .wayBehind), style: .way(6))
             }
-            if let place { DestinationPin(place: place) }
+            if let place { DestinationPin(name: destination.name, place: place) }
             UserAnnotation()
         }
         .mapStyle(.bikeRoute)
@@ -87,9 +113,7 @@ struct RoutesView: View {
     private func find() async {
         problem = nil
         do {
-            // A suggestion has no place on the map yet, only its words.
-            let place = try await MKLocalSearch(request: MKLocalSearch.Request(completion: found)).start().mapItems.first
-            guard let place else {
+            guard let place = try await destination.find() else {
                 problem = "Apple Maps couldn't find that place."
                 return
             }
@@ -104,7 +128,7 @@ struct RoutesView: View {
 
     private func start() {
         guard let place else { return }
-        guide.start(routes[picked], to: place)
+        guide.start(routes[picked], to: place, name: destination.name)
         recorder.start()
         if recorder.ride == nil { guide.end() }
     }
@@ -112,10 +136,11 @@ struct RoutesView: View {
 
 /// Where you're going.
 struct DestinationPin: MapContent {
+    let name: String
     let place: MKMapItem
 
     var body: some MapContent {
-        Annotation(place.name ?? "", coordinate: place.location.coordinate, anchor: .bottom) {
+        Annotation(name, coordinate: place.location.coordinate, anchor: .bottom) {
             Pin()
                 .fill(Color(.ink), style: FillStyle(eoFill: true))
                 .background { Pin().stroke(Color(.card), lineWidth: 5) }

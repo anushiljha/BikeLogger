@@ -1,5 +1,5 @@
 /// Where something is on Earth, in degrees.
-public struct Place: Equatable, Sendable {
+public struct Place: Hashable, Sendable {
     public let latitude, longitude: Double
 
     public init(latitude: Double, longitude: Double) {
@@ -101,7 +101,7 @@ public struct RideTrack: Equatable, Sendable {
 }
 
 /// In meters. The Earth counts as flat, which is right to 0.3% over the length of a ride.
-func distance(from start: Place, to end: Place) -> Double {
+public func distance(from start: Place, to end: Place) -> Double {
     let grid = MapGrid(around: start)
     let a = grid.point(start), b = grid.point(end)
     return ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)).squareRoot()

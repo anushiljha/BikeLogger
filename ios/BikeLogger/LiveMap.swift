@@ -7,6 +7,8 @@ import SwiftUI
 /// move, to spare the battery.
 struct LiveMap: View {
     let recorder: RideRecorder
+    /// Where Home had you, for until the first GPS fix and until you ride.
+    let start: Place?, startHeading: Double?
     let isWholeRoute: Bool
     let isRecording, isPaused: Bool
     let colors: RideColors
@@ -51,8 +53,8 @@ struct LiveMap: View {
 
     private func follow() {
         // Nobody sees it while the phone is locked.
-        guard scenePhase != .background, let place = recorder.track.here, let start = recorder.track.route.first else { return }
-        let grid = streets?.grid ?? MapGrid(around: start)
+        guard scenePhase != .background, let place = recorder.track.here ?? start else { return }
+        let grid = streets?.grid ?? MapGrid(around: recorder.track.route.first ?? place)
         let here = grid.point(place)
         let before = drawing?.camera
         // After a break, or a while on the Lock Screen, the map doesn't slide all the way.
@@ -62,7 +64,7 @@ struct LiveMap: View {
         if route.count > 1, route.last == here { route.removeLast() }
         if let before, !isFar { route.append(before.here) }
 
-        let heading = recorder.track.heading ?? 0
+        let heading = recorder.track.heading ?? startHeading ?? 0
         let squares = (try? streets?.squares(within: Surroundings.drawn, of: here)) ?? []
         withAnimation(isFar || reduceMotion ? nil : .linear(duration: 1)) {
             drawing = Drawing(

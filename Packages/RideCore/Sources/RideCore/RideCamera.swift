@@ -65,6 +65,6 @@ public struct RideCamera: Equatable, Sendable {
     /// The new heading, counted on from this one so that the map turns the short way: from
     /// 350 to 370 degrees, not back to 10.
     public func heading(turnedTo new: Double) -> Double {
-        heading + (new - heading).remainder(dividingBy: 360)
+        turned(from: heading, to: new)
     }
 }

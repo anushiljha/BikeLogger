@@ -6,7 +6,8 @@ public struct MapFit: Sendable {
 
     /// Points on the screen for each meter.
     public let scale: Double
-    private let middle: MapPoint, boxMiddle: Point
+    public let middle: MapPoint
+    private let boxMiddle: Point
 
     /// `margin` stays free on every side. Nil without places. A short ride isn't blown up to
     /// fill the box, so `scale` is never over 2.

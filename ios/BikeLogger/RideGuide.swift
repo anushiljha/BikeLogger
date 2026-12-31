@@ -6,6 +6,7 @@ import RideCore
 @Observable
 final class RideGuide {
     private(set) var place: MKMapItem?
+    private(set) var name = ""
     /// Where you are on the route. Nil on a ride without directions.
     private(set) var follower: DirectionsFollower?
     private(set) var hasNoSignal = false
@@ -13,17 +14,16 @@ final class RideGuide {
     private var length = 0.0
     private var search: Task<Void, Never>?
 
-    var name: String { place?.name ?? "Your destination" }
-
     /// Apple's time for what's left of the route.
     var arrival: Date {
         guard let follower else { return .now }
         return .now + length * follower.metersToGo / follower.directions.meters
     }
 
-    func start(_ route: BikeRoute, to place: MKMapItem) {
+    func start(_ route: BikeRoute, to place: MKMapItem, name: String) {
         end()
         self.place = place
+        self.name = name
         follow(route)
     }
 

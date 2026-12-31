@@ -2,49 +2,49 @@ import Persistence
 import RideCore
 import SwiftUI
 
-/// Three tabs, and a search for directions. A ride takes the whole screen instead, so no tab is tapped by accident, and
-/// so does its summary when it ends.
+/// Three tabs. A ride takes the whole screen instead, so no tab is tapped by accident, and so does its
+/// summary when it ends.
 struct MainView: View {
     let store: RideStore
     let recorder: RideRecorder
     let sender: RideSender
+    @State private var home = HomeModel()
     @State private var guide = RideGuide()
     @State private var rides: [PastRide] = []
     /// Of every ride but the shortest.
     @State private var newRoads: [PastRide.ID: NewRoads] = [:]
     @State private var problem: String?
     @State private var splash = SplashScreen.Stage.playing
-    @State private var startSign = CGRect.zero
     @AppStorage("appearance") private var appearance = Appearance.system
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
-            if recorder.ride != nil {
-                RideView(recorder: recorder, guide: guide)
-            } else if let ride = recorder.finished {
+            if recorder.ride == nil, let ride = recorder.finished {
                 RideSummary(ride: ride, newRoads: newRoads[ride.id]) { try rename(ride, $0) } done: { recorder.summaryClosed() }
-            } else {
+            } else if recorder.ride == nil || home.isLeaving {
                 TabView {
                     Tab("Home", systemImage: "house") {
-                        HomeView(recorder: recorder, rides: rides, newRoads: newRoads, startSign: $startSign)
+                        HomeView(home: home, recorder: recorder, guide: guide, rides: rides)
                     }
                     Tab("Rides", systemImage: "bicycle") {
                         RidesView(rides: rides, newRoads: newRoads, problem: problem) { try rename($0, $1) }
                     }
                     Tab("Settings", systemImage: "gearshape") {
-                        SettingsView(recorder: recorder, sender: sender, appearance: $appearance)
-                    }
-                    Tab("Where to?", systemImage: "magnifyingglass", role: .search) {
-                        WhereToView(recorder: recorder, guide: guide)
+                        SettingsView(recorder: recorder, sender: sender, home: home, appearance: $appearance)
                     }
                 }
+                .allowsHitTesting(!home.isLeaving)
+            }
+            // Over Home while the arrow lands, so that you see the ride begin.
+            if recorder.ride != nil {
+                RideView(recorder: recorder, guide: guide, home: home).opacity(home.isLeaving && !home.rideShows ? 0 : 1)
             }
         }
         // Never over a ride, such as one that carries on after a crash.
         .overlay {
             if splash != .over, recorder.ride == nil {
-                SplashScreen(store: store, sign: startSign, stage: $splash)
+                SplashScreen(store: store, sign: home.signFrame, stage: $splash)
             }
         }
         .statusBarHidden(splash == .playing && recorder.ride == nil)
@@ -67,11 +67,14 @@ struct MainView: View {
         }
         .onChange(of: recorder.ride) {
             splash = .over
-            if recorder.ride == nil { guide.end() }
+            if recorder.ride == nil { guide.end() } else if !home.isLeaving { home.reset() }
             readRides()
         }
         // Sending can end with old motion making room.
-        .onChange(of: sender.isSending) { recorder.measureRides() }
+        .onChange(of: sender.isSending) {
+            recorder.measureRides()
+            home.readMap()
+        }
     }
 
     /// Not during a ride, to spare the battery.
@@ -83,6 +86,7 @@ struct MainView: View {
                 rides = try await store.pastRides(known: rides)
                 problem = nil
                 newRoads = await Self.findNewRoads(in: rides)
+                home.use(rides, newRoads: newRoads)
             } catch {
                 problem = "Couldn't read your rides. \(error.localizedDescription)"
             }
