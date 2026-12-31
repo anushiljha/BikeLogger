@@ -9,7 +9,9 @@ import UIKit
 final class RideRecorder {
     /// The ride being recorded, if any.
     private(set) var ride: Ride?
-    /// What has been saved of this ride, or of the last one once it's stopped.
+    /// The ride that was just stopped, until its summary is closed.
+    private(set) var finished: PastRide?
+    /// What has been saved of this ride.
     private(set) var coverage: RideCoverage?
     private(set) var gpsCount = 0
     /// Where this ride has been, up to the newest fix.
@@ -105,20 +107,21 @@ final class RideRecorder {
     /// If anything can't be saved, the ride stays open and nothing is thrown away.
     func stop(byItself: Bool = false) {
         attempt("stop the ride") {
-            guard let ride, var finished = coverage else { return }
-            finished = try saveReadings(to: ride, after: finished)
-            let gapsSaved = finished.gaps.count
+            guard let ride, var whole = coverage else { return }
+            whole = try saveReadings(to: ride, after: whole)
+            let gapsSaved = whole.gaps.count
             let time = now
-            finished.advance(to: time)
+            whole.advance(to: time)
             try store.stop(
-                ride, at: time, gaps: Array(finished.gaps.dropFirst(gapsSaved)), battery: battery
+                ride, at: time, gaps: Array(whole.gaps.dropFirst(gapsSaved)), battery: battery
             )
             saving?.cancel()
             sensors.stop()
             alert.cancel()
             if byItself { alert.rideEnded() }
             lockScreen.end()
-            coverage = finished
+            finished = PastRide(ride: ride, coverage: whole, gpsCount: gpsCount, track: track)
+            coverage = nil
             self.ride = nil
             rideEnded?()
         }
@@ -148,7 +151,7 @@ final class RideRecorder {
     }
 
     func summaryClosed() {
-        coverage = nil
+        finished = nil
     }
 
     func shareSheetClosed() {
@@ -159,6 +162,7 @@ final class RideRecorder {
         _ ride: Ride, coverage: RideCoverage, gpsCount: Int, track: RideTrack, stopDetector: StopDetector
     ) {
         self.ride = ride
+        finished = nil
         self.coverage = coverage
         self.gpsCount = gpsCount
         self.track = track

@@ -8,6 +8,8 @@ struct MainView: View {
     let recorder: RideRecorder
     let sender: RideSender
     @State private var rides: [PastRide] = []
+    /// How far this week's rides went on new roads.
+    @State private var newMeters = 0.0
     @State private var problem: String?
     @State private var splash = SplashScreen.Stage.playing
     @State private var startSign = CGRect.zero
@@ -18,20 +20,15 @@ struct MainView: View {
         ZStack {
             if recorder.ride != nil {
                 RideView(recorder: recorder)
-            } else if let coverage = recorder.coverage {
-                NavigationStack {
-                    RideSummary(coverage: coverage, gpsCount: recorder.gpsCount)
-                        .toolbar {
-                            Button("Done") { recorder.summaryClosed() }
-                        }
-                }
+            } else if let ride = recorder.finished {
+                RideSummary(ride: ride) { try rename(ride, $0) } done: { recorder.summaryClosed() }
             } else {
                 TabView {
                     Tab("Home", systemImage: "house") {
                         HomeView(recorder: recorder, rides: rides, startSign: $startSign)
                     }
                     Tab("Rides", systemImage: "bicycle") {
-                        RidesView(rides: rides, problem: problem)
+                        RidesView(rides: rides, newMeters: newMeters, problem: problem) { try rename($0, $1) }
                     }
                     Tab("Settings", systemImage: "gearshape") {
                         SettingsView(recorder: recorder, sender: sender, appearance: $appearance)
@@ -74,12 +71,27 @@ struct MainView: View {
         guard recorder.ride == nil else { return }
         Task {
             do {
-                rides = try await store.pastRides()
+                rides = try await store.pastRides(known: rides)
                 problem = nil
+                newMeters = await Self.newMetersThisWeek(rides)
             } catch {
                 problem = "Couldn't read your rides. \(error.localizedDescription)"
             }
         }
+    }
+
+    @concurrent
+    private nonisolated static func newMetersThisWeek(_ rides: [PastRide]) async -> Double {
+        let rides = Array(rides.filter(\.track.isRealRide).reversed())
+        let first = rides.firstIndex(where: \.isThisWeek) ?? rides.count
+        return metersOnNewRoads(rides.map(\.track.route), from: first)
+    }
+
+    /// The new name goes to your PC right away, since the ride itself is there already.
+    private func rename(_ ride: PastRide, _ name: String) throws {
+        try store.name(ride.ride, name)
+        readRides()
+        Task { await sender.send() }
     }
 }
 

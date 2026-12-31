@@ -71,6 +71,7 @@ erDiagram
   rides from before this it's 1, because they were saved as measured.
 - **Gravity has its own columns.** It shows which way is down, so a bump can be
   measured the same way at any mounting angle.
+- **`route_name` can be empty**, which means the name was cleared. NULL means it never had one.
 - **NULL means the phone couldn't tell**, for example its direction while standing still.
 
 An hour of riding, at 100 motion readings a second, takes about 17 MB.
@@ -87,6 +88,16 @@ out in m/s² and radians per second, however it was stored:
 from read_motion import read_motion
 
 motion = read_motion("BikeLogger-2027-01-05T181502Z.sqlite")
+```
+
+What you call your rides is in `names.json` beside them, by file name, because a ride can get
+its name after it was sent. In the ride's own file, `route_name` is only what it was called by
+then. An empty name there means it was cleared:
+
+```python
+import json
+
+names = json.load(open("names.json"))  # {"BikeLogger-2027-01-05T181502Z.sqlite": "Lake loop"}
 ```
 
 The other tables need no conversion and can be read with `pd.read_sql`.

@@ -10,41 +10,45 @@ struct HomeView: View {
     @Binding var startSign: CGRect
 
     var body: some View {
-        // Redrawn every second, because iOS doesn't tell SwiftUI when location is allowed.
-        TimelineView(.periodic(from: .now, by: 1)) { _ in
-            VStack(alignment: .leading, spacing: 8) {
-                if recorder.isExporting {
-                    words("Copying your rides", "You can start when the copy is ready.")
-                } else if !recorder.canUseLocation {
-                    words("Location is off", "A ride can't be recorded without it. Allow it for BikeLogger in the iPhone's Settings app.")
-                } else {
-                    words("Ready", thisWeek)
-                }
-                if let problem = recorder.problem {
-                    Text(problem).foregroundStyle(Color(.warn))
-                }
-                Spacer()
-                startButton
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(24)
+        VStack(alignment: .leading, spacing: 20) {
+            // Every second, because iOS doesn't tell SwiftUI when location is allowed. The map
+            // stays out of it, so that it's drawn only when there's a new ride.
+            TimelineView(.periodic(from: .now, by: 1)) { _ in words }
+            RoadsMap(rides: rides).padding(.horizontal, -24)
+            TimelineView(.periodic(from: .now, by: 1)) { _ in startButton }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 24)
+        .padding(.top, 4)
+        .padding(.bottom, 24)
         .background(Color(.page))
     }
 
-    @ViewBuilder private func words(_ title: String, _ line: String) -> some View {
-        Text(title).font(.largeTitle.bold())
-        Text(line).font(.title3).foregroundStyle(.secondary)
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if recorder.isExporting {
+                lines("Copying your rides", "You can start when the copy is ready.")
+            } else if !recorder.canUseLocation {
+                lines("Location is off", "A ride can't be recorded without it. Allow it for BikeLogger in the iPhone's Settings app.")
+            } else {
+                lines("Ready", thisWeek)
+            }
+            if let problem = recorder.problem {
+                Text(problem).font(.reading).foregroundStyle(Color(.warn))
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private func lines(_ title: String, _ line: String) -> some View {
+        Text(title).font(.heading).foregroundStyle(Color(.ink))
+        Text(line).font(.reading).foregroundStyle(Color(.inkSoft))
     }
 
     private var thisWeek: String {
-        let recorded = rides
-            .filter { Calendar.current.isDate($0.coverage.startDate, equalTo: .now, toGranularity: .weekOfYear) }
-            .reduce(0) { $0 + $1.coverage.recorded }
-        guard recorded > 0 else { return "No rides yet this week" }
-        // "1 hr, 5 min"
-        let time = Duration.milliseconds(recorded).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
-        return "\(time) recorded this week"
+        let rides = rides.filter { $0.isThisWeek && $0.track.isRealRide }
+        guard !rides.isEmpty else { return "No rides yet this week" }
+        return "\(milesText(rides.reduce(0) { $0 + $1.track.meters })) miles this week"
     }
 
     private var startButton: some View {
@@ -56,13 +60,12 @@ struct HomeView: View {
                 Spacer()
                 RiderArrow().frame(width: 22, height: 23)
             }
-            .font(.title2.bold())
+            .font(.sign)
             .foregroundStyle(Color(.page))
             .padding(.leading, 28)
             .padding(.trailing, DirectionSign.arrowMargin)
             .frame(minHeight: 72)
-            .background(.primary, in: DirectionSign())
-            .overlay(DirectionSign().stroke(Color(.page).opacity(0.55), lineWidth: 2).padding(6))
+            .background { DirectionSignPlate() }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { startSign = $0 }
         }
         .buttonStyle(.plain)
@@ -70,7 +73,17 @@ struct HomeView: View {
     }
 }
 
-/// A road sign that points right.
+/// A road sign that points right, without its words.
+struct DirectionSignPlate: View {
+    var body: some View {
+        ZStack {
+            DirectionSign().fill(.primary)
+            DirectionSign().stroke(Color(.page).opacity(0.55), lineWidth: 2).padding(6)
+        }
+    }
+}
+
+/// Its shape.
 nonisolated struct DirectionSign: Shape {
     static let radius = 12.0
     /// From the tip of the sign to the tip of its arrow.

@@ -74,17 +74,23 @@ struct RideView: View {
         HStack(alignment: .bottom, spacing: 16) {
             Group {
                 if recorder.status == .notRecording {
-                    number(recorder.secondsSinceSave.formatted(), "seconds missing", colors)
+                    BigNumber(value: recorder.secondsSinceSave.formatted(), unit: "seconds missing", colors: colors)
                 } else if recorder.isPaused {
-                    number(recorder.secondsUntilEnd.formatted(), "seconds until it ends", colors)
+                    BigNumber(value: recorder.secondsUntilEnd.formatted(), unit: "seconds until it ends", colors: colors)
                 } else {
-                    number(speed ?? "–", "mph", colors).accessibilityLabel(speed.map { "\($0) mph" } ?? "No speed")
+                    BigNumber(value: speed ?? "–", unit: "mph", colors: colors)
+                        .accessibilityLabel(speed.map { "\($0) mph" } ?? "No speed")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: 10) {
-                smallNumber(miles, recorder.status == .notRecording ? "miles safe" : "miles", colors)
-                smallNumber(clockText(seconds: (recorder.coverage?.recorded ?? 0) / 1000), "recorded", colors)
+                SmallNumber(
+                    value: milesText(recorder.savedMeters),
+                    unit: recorder.status == .notRecording ? "miles safe" : "miles", colors: colors
+                )
+                SmallNumber(
+                    value: clockText(seconds: (recorder.coverage?.recorded ?? 0) / 1000), unit: "recorded", colors: colors
+                )
             }
             .frame(width: 132, alignment: .leading)
         }
@@ -93,46 +99,8 @@ struct RideView: View {
         .minimumScaleFactor(0.5)
     }
 
-    /// The one to read at a glance.
-    private func number(_ value: String, _ unit: String, _ colors: RideColors) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(value)
-                .font(.custom("FunnelDisplay-ExtraBold", fixedSize: 144))
-                .tracking(-4.3)
-                .fixedSize(horizontal: false, vertical: true)
-                // The digits are shorter than the line iOS sets them on.
-                .frame(height: 112)
-                .padding(.leading, -6)
-            caption(unit, colors)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func smallNumber(_ value: String, _ unit: String, _ colors: RideColors) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(value)
-                .font(.custom("FunnelDisplay-ExtraBold", fixedSize: 40))
-                .tracking(-0.8)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(height: 42)
-            caption(unit, colors)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func caption(_ text: String, _ colors: RideColors) -> some View {
-        Text(text)
-            .font(.custom("FunnelSans-SemiBold", fixedSize: 18))
-            .foregroundStyle(colors.inkSoft)
-            .frame(height: 24)
-    }
-
     private var speed: String? {
         recorder.speed.map { milesPerHour(fromMetersPerSecond: $0).formatted(.number.precision(.fractionLength(0))) }
-    }
-
-    private var miles: String {
-        (recorder.savedMeters / 1609.344).formatted(.number.precision(.fractionLength(1)))
     }
 }
 

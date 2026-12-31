@@ -174,6 +174,62 @@ struct RideStoreTests {
         #expect(past.last?.coverage == RideCoverage(start: 1000, end: 20_000, readings: [5000]))
     }
 
+    @Test func pastRidesBringTheirRoute() async throws {
+        var readings = Readings()
+        readings.gps = (0..<10).map { GPSPoint(fix(at: 1000 + $0 * 1000, latitude: 10 + Double($0) / 10_000))! }
+        try store.save(readings, gaps: [], to: ride, battery: nil)
+        try store.stop(ride, at: 20_000, gaps: [], battery: nil)
+        let past = try #require(await store.pastRides().first)
+        #expect(past.track == (try store.track(of: ride)))
+        #expect(past.track.route.count == 10)
+    }
+
+    /// GPS indoors can look like walking for hours after you've parked.
+    @Test func aForgottenRideCountsUpToWhereItWouldHaveEnded() async throws {
+        var readings = Readings()
+        readings.gps = (0..<100).map { GPSPoint(fix(at: 1000 + $0 * 1000, latitude: 10 + Double($0) / 10_000))! }
+        try store.save(readings, gaps: [], to: ride, battery: nil)
+        let ridden = try store.track(of: ride).meters
+        readings.gps = (100..<200).map { GPSPoint(fix(at: 1000 + $0 * 1000, latitude: 10.0099, speed: 0))! }
+            + (200..<400).map { GPSPoint(fix(at: 1000 + $0 * 1000, latitude: 10 + Double($0 % 2) / 10_000, speed: 1.5))! }
+        try store.save(readings, gaps: [], to: ride, battery: nil)
+        try store.stop(ride, at: 500_000, gaps: [], battery: nil)
+
+        let past = try #require(await store.pastRides().first)
+        #expect(try store.track(of: ride).meters > past.track.meters)
+        // Up to 3 minutes of it still count, the same as when a ride ends by itself.
+        #expect(past.track.meters < ridden + 80 * 12)
+    }
+
+    @Test func aRideKnownFromBeforeIsNotReadAgain() async throws {
+        try store.stop(ride, at: 20_000, gaps: [], battery: nil)
+        let known = PastRide(
+            ride: ride, coverage: RideCoverage(start: 1000, end: 2000, readings: []), gpsCount: 77, track: RideTrack()
+        )
+        let newer = try recordRide(in: store, at: 30_000)
+        try store.name(ride, "Lake loop")
+        let past = try await store.pastRides(known: [known])
+        #expect(past.map(\.ride) == [newer, ride])
+        #expect(past.map(\.gpsCount) == [2, 77])
+        #expect(past.last?.name == "Lake loop")
+    }
+
+    /// Clearing a name has to reach the PC too, which keeps the old one until it's told.
+    @Test func namesComeAndGo() async throws {
+        try store.stop(ride, at: 20_000, gaps: [], battery: nil)
+        let other = try recordRide(in: store, at: 30_000)
+        #expect(try store.names() == [:])
+
+        try store.name(ride, "Lake loop")
+        #expect(try store.names() == [rideFileName(start: 1000): "Lake loop"])
+        #expect(try await store.pastRides().map(\.name) == [nil, "Lake loop"])
+
+        try store.name(ride, "")
+        try store.name(other, "Zoë’s")
+        #expect(try store.names() == [rideFileName(start: 1000): "", rideFileName(start: 30_000): "Zoë’s"])
+        #expect(try await store.pastRides().map(\.name) == ["Zoë’s", nil])
+    }
+
     @Test func whatTheGPSDoesNotKnowIsNil() throws {
         let point = try #require(GPSPoint(fix(speed: -1, course: -1, verticalAccuracy: -1)))
         #expect(point.speed == nil)

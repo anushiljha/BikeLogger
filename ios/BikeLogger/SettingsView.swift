@@ -61,7 +61,7 @@ struct SettingsView: View {
         } header: {
             Text("Your PC")
         } footer: {
-            if let problem = sender.problem ?? sender.mapProblem {
+            if let problem = sender.problem ?? sender.namesProblem ?? sender.mapProblem {
                 Text(problem).foregroundStyle(Color(.warn))
             } else if sender.address == nil {
                 Text("Set the address, and rides go there by themselves after each stop.")

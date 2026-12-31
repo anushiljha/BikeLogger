@@ -5,29 +5,39 @@ import SwiftUI
 /// Every ride on this phone, newest first.
 struct RidesView: View {
     let rides: [PastRide]
+    /// How far this week's rides went on roads you had never ridden.
+    let newMeters: Double
     let problem: String?
+    let rename: (PastRide, String) throws -> Void
 
     var body: some View {
         NavigationStack {
             List {
-                if let problem {
-                    Text(problem)
-                        .foregroundStyle(Color(.warn))
-                        .listRowBackground(Color.clear)
-                }
-                ForEach(rides) { ride in
-                    NavigationLink {
-                        RideSummary(coverage: ride.coverage, gpsCount: ride.gpsCount)
-                    } label: {
-                        row(for: ride.coverage)
+                Group {
+                    if let problem {
+                        Text(problem).font(.reading).foregroundStyle(Color(.warn))
                     }
-                    .listRowBackground(Color.clear)
+                    if !rides.isEmpty {
+                        Text(thisWeek).font(.reading).foregroundStyle(Color(.inkSoft))
+                    }
+                    ForEach(rides) { ride in
+                        NavigationLink {
+                            RideSummary(ride: ride) { try rename(ride, $0) }
+                                .navigationTitle(Text(ride.startDate, format: .dateTime.weekday().month().day().hour().minute()))
+                                .navigationBarTitleDisplayMode(.inline)
+                        } label: {
+                            row(for: ride)
+                        }
+                    }
                 }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 0, leading: 24, bottom: 0, trailing: 24))
             }
             .listStyle(.plain)
             .overlay {
                 if rides.isEmpty && problem == nil {
-                    Text("No rides yet").foregroundStyle(.secondary)
+                    Text("No rides yet").font(.reading).foregroundStyle(Color(.inkSoft))
                 }
             }
             .scrollContentBackground(.hidden)
@@ -36,63 +46,47 @@ struct RidesView: View {
         }
     }
 
-    private func row(for coverage: RideCoverage) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(coverage.startDate, format: .dateTime.weekday(.wide).month().day().hour().minute())
-                .font(.headline)
-            HStack(spacing: 12) {
-                Text("\(clockText(seconds: coverage.recorded / 1000)) recorded").foregroundStyle(.secondary)
-                if !coverage.gaps.isEmpty {
-                    Text("\(secondsText(coverage.lost)) missing").foregroundStyle(Color(.warn))
-                }
+    private var thisWeek: String {
+        let count = rides.count { $0.isThisWeek && $0.track.isRealRide }
+        guard count > 0 else { return "No rides yet this week" }
+        return "\(count) this week, \(milesText(newMeters)) miles on new roads"
+    }
+
+    private func row(for ride: PastRide) -> some View {
+        HStack(spacing: 18) {
+            RouteThumbnail(ride: ride).frame(width: 56, height: 56)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(ride.title).font(.strong).foregroundStyle(Color(.ink))
+                line(for: ride).font(.reading).foregroundStyle(Color(.inkSoft)).monospacedDigit()
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 17)
+    }
+
+    private func line(for ride: PastRide) -> Text {
+        if ride.gpsCount == 0 { return Text("No GPS was recorded").foregroundStyle(Color(.warn)) }
+        let miles = "\(milesText(ride.track.meters)) miles"
+        if ride.coverage.gaps.isEmpty { return Text("\(miles), \(clockText(seconds: ride.coverage.recorded / 1000))") }
+        let missing = Text("\(lengthText(ride.coverage.lost, width: .abbreviated)) missing").foregroundStyle(Color(.warn))
+        return Text("\(miles), \(missing)")
     }
 }
 
-/// How complete one ride is: in words, then the numbers that prove it.
-struct RideSummary: View {
-    let coverage: RideCoverage
-    let gpsCount: Int
+nonisolated extension PastRide {
+    var startDate: Date { Date(timeIntervalSince1970: Double(coverage.start) / 1000) }
 
-    var body: some View {
-        List {
-            Text(verdict)
-                .font(.title2.bold())
-                .foregroundStyle(isWhole ? AnyShapeStyle(.primary) : AnyShapeStyle(Color(.warn)))
-                .listRowBackground(Color(.card))
-            Group {
-                LabeledContent("Recorded", value: clockText(seconds: coverage.recorded / 1000))
-                LabeledContent("Whole ride", value: clockText(seconds: coverage.length / 1000))
-                if !coverage.gaps.isEmpty {
-                    LabeledContent("Gaps", value: coverage.gaps.count.formatted())
-                    LabeledContent("Longest gap", value: secondsText(coverage.longestGap))
-                }
-                LabeledContent("GPS fixes", value: gpsCount.formatted())
-            }
-            .monospacedDigit()
-            .listRowBackground(Color(.card))
-        }
-        .scrollContentBackground(.hidden)
-        .background(Color(.page))
-        .navigationTitle(Text(coverage.startDate, format: .dateTime.weekday().month().day().hour().minute()))
-        .navigationBarTitleDisplayMode(.inline)
+    var isThisWeek: Bool { Calendar.current.isDate(startDate, equalTo: .now, toGranularity: .weekOfYear) }
+
+    /// Its name, or else "Tuesday evening". Past a week, that could be any Tuesday, so it's
+    /// "December 23, evening".
+    var title: String {
+        if let name { return name }
+        let calendar = Calendar.current, part = partOfDay(hour: calendar.component(.hour, from: startDate))
+        let days = calendar.dateComponents(
+            [.day], from: calendar.startOfDay(for: startDate), to: calendar.startOfDay(for: .now)
+        ).day ?? 0
+        return days < 7
+            ? "\(startDate.formatted(.dateTime.weekday(.wide))) \(part)"
+            : "\(startDate.formatted(.dateTime.month(.wide).day())), \(part)"
     }
-
-    private var isWhole: Bool { coverage.gaps.isEmpty && gpsCount > 0 }
-
-    private var verdict: String {
-        if gpsCount == 0 { return "No GPS was recorded" }
-        return isWhole ? "Nothing missing" : "\(secondsText(coverage.lost)) missing"
-    }
-}
-
-/// "8.7 s"
-private func secondsText(_ milliseconds: Int) -> String {
-    "\((Double(milliseconds) / 1000).formatted(.number.precision(.fractionLength(1)))) s"
-}
-
-extension RideCoverage {
-    var startDate: Date { Date(timeIntervalSince1970: Double(start) / 1000) }
 }
