@@ -109,11 +109,14 @@ struct SplashFilm {
 
         let ink = part(of: 0.45...0.95, at: folded)
         let ground = ground(folded: folded, sign: sign, size: size)
-        screen.fill(ground, with: .color(Color(.petrol).mix(with: .primary, by: ink)))
-        // The end of the sign that the arrow lands on stays petrol.
-        var tip = screen
-        tip.clip(to: Path(CGRect(origin: CGPoint(x: between(0, sign.maxX - DirectionSign.tip, folded), y: 0), size: size)))
-        tip.fill(ground, with: .color(Color(.petrol).mix(with: Color(.plate), by: ink)))
+        // The end of the sign that the arrow lands on stays petrol. The two parts don't overlap,
+        // or one would show through the other at the end.
+        let tip = between(0, sign.maxX - DirectionSign.tip, folded).rounded()
+        for (left, right, color) in [(0, tip, Color.primary), (tip, size.width, Color(.plate))] {
+            var part = screen
+            part.clip(to: Path(CGRect(x: left, y: 0, width: right - left, height: size.height)))
+            part.fill(ground, with: .color(Color(.petrol).mix(with: color, by: ink)))
+        }
 
         var middle = screen
         middle.translateBy(x: size.width / 2, y: size.height / 2)
