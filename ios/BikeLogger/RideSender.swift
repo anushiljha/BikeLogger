@@ -5,7 +5,7 @@ import UIKit
 
 /// Sends finished rides to your PC. The PC says which ones it has, so nothing is kept here
 /// about what was sent, and a ride that couldn't go is caught the next time. Then it sends
-/// what you call them, and gets the map if the PC has a new one.
+/// what you call them, gets the map if the PC has a new one, and makes room on this phone.
 @Observable
 final class RideSender {
     /// The PC's address, once it has worked. Nil until then, and nothing is sent by itself.
@@ -16,6 +16,9 @@ final class RideSender {
     private(set) var namesProblem: String?
     private(set) var hasLatestMap = false
     private(set) var mapProblem: String?
+    private(set) var roomProblem: String?
+    /// What the rides take on your PC, in bytes, if it says so.
+    private(set) var sizeOnPC: Int?
 
     /// Something changed while it was sending, such as a name given right after Stop.
     private var isBehind = false
@@ -43,6 +46,7 @@ final class RideSender {
         namesProblem = nil
         hasLatestMap = false
         mapProblem = nil
+        roomProblem = nil
         let time = BackgroundTime()
         defer {
             time.end()
@@ -52,10 +56,11 @@ final class RideSender {
         do {
             let listing = try await pc.listing()
             var there = Set(listing.rides)
+            sizeOnPC = listing.size
             address = pc.address.absoluteString
             UserDefaults.standard.set(address, forKey: "pcAddress")
             // Asked again after each one, since another ride can end while this one goes.
-            while let ride = try store.finishedRides().first(where: { !there.contains(rideFileName(start: $0.start)) }) {
+            while let ride = try store.wholeRides().first(where: { !there.contains(rideFileName(start: $0.start)) }) {
                 let name = rideFileName(start: ride.start)
                 try await send(ride, as: name, to: pc)
                 there.insert(name)
@@ -63,6 +68,7 @@ final class RideSender {
             allSent = true
             await sendNames(to: pc)
             if let map = listing.map { await getMap(map, from: pc) }
+            await makeRoom(onPC: there)
         } catch let found as RidePC.Problem {
             problem = found.sentence
         } catch {
@@ -95,6 +101,15 @@ final class RideSender {
             mapProblem = found.sentence
         } catch {
             mapProblem = "Couldn't save the map on this phone. \(error.localizedDescription)"
+        }
+    }
+
+    /// Your PC then has the only copy of that motion, so it's only of rides it has just said it has.
+    private func makeRoom(onPC rides: Set<String>) async {
+        do {
+            try await store.dropOldMotion(over: StorageLimit.rides, onPC: rides)
+        } catch {
+            roomProblem = "Couldn't make room on this phone. \(error.localizedDescription)"
         }
     }
 

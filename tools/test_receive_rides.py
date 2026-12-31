@@ -86,7 +86,7 @@ def files(folder: Path) -> list[str]:
 
 
 def test_a_ride_is_saved_byte_for_byte_and_listed(ask, folder: Path, ride: bytes) -> None:
-    assert json.loads(ask("GET", "/rides/")[1]) == {"rides": [], "map": None}
+    assert json.loads(ask("GET", "/rides/")[1]) == {"rides": [], "map": None, "size": 0}
     status, answer = ask("PUT", f"/rides/{NAME}", ride)
     assert status == 201
     assert json.loads(answer) == {"name": NAME, "sha256": hashlib.sha256(ride).hexdigest()}
@@ -94,7 +94,7 @@ def test_a_ride_is_saved_byte_for_byte_and_listed(ask, folder: Path, ride: bytes
 
     (folder / "notes.txt").write_text("mine")
     status, answer = ask("GET", "/rides/")
-    assert (status, json.loads(answer)) == (200, {"rides": [NAME], "map": None})
+    assert (status, json.loads(answer)) == (200, {"rides": [NAME], "map": None, "size": len(ride)})
 
 
 def test_the_path_works_without_the_prefix_too(ask, ride: bytes) -> None:
@@ -181,7 +181,7 @@ def test_a_missing_map_never_stops_the_rides(ask, receiver: receive_rides.Receiv
     receiver.map_file = tmp_path / "nowhere.sqlite"
     assert ask("GET", "/rides/map")[0] == 404
     assert ask("PUT", f"/rides/{NAME}", ride)[0] == 201
-    assert json.loads(ask("GET", "/rides/")[1]) == {"rides": [NAME], "map": None}
+    assert json.loads(ask("GET", "/rides/")[1]) == {"rides": [NAME], "map": None, "size": len(ride)}
 
 
 @pytest.mark.parametrize("method", ["DELETE", "POST", "PATCH", "MOVE"])

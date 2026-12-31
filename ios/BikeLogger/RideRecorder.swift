@@ -21,6 +21,8 @@ final class RideRecorder {
     private(set) var problem: String?
     private(set) var isExporting = false
     private(set) var exportProblem: String?
+    /// What the rides take on this phone, in bytes.
+    private(set) var size = 0
     /// The copy of the rides that the share sheet is showing.
     private(set) var exportedFile: URL?
     /// Called after every ride, also when it ended by itself with the phone locked.
@@ -71,6 +73,17 @@ final class RideRecorder {
     }
 
     var canUseLocation: Bool { sensors.locationPermission == .authorizedWhenInUse }
+
+    /// So many rides are waiting to go to your PC that a new one can't start.
+    var isFull: Bool { size > StorageLimit.unsent }
+
+    var canExport: Bool { size <= StorageLimit.export }
+
+    /// Not during a ride, which is never cut short for room.
+    func measureRides() {
+        guard ride == nil, let measured = try? store.size() else { return }
+        size = measured
+    }
 
     /// Called whenever the app comes on screen. A ride that is still open in the database
     /// but not running here was cut off, so it carries on.

@@ -46,6 +46,9 @@ public struct RideStore: Sendable {
         migrator.registerMigration("v2") { db in
             try db.execute(sql: Migration2.sql)
         }
+        migrator.registerMigration("v3") { db in
+            try db.execute(sql: Migration3.sql)
+        }
         try migrator.migrate(writer)
     }
 
@@ -272,12 +275,16 @@ public struct RideStore: Sendable {
         try await writer.vacuum(into: url.path)
     }
 
-    /// The rides that were stopped, oldest first.
-    public func finishedRides() throws -> [Ride] {
-        try writer.read { db in
-            try Row.fetchAll(db, sql: "SELECT id, start_ms FROM ride WHERE end_ms IS NOT NULL ORDER BY start_ms")
-                .map { Ride(id: $0["id"], start: $0["start_ms"]) }
-        }
+    /// The rides that were stopped and are whole, oldest first. Only these can be sent. One without
+    /// its motion could take the place of a whole one that went missing on your PC.
+    public func wholeRides() throws -> [Ride] {
+        try writer.read { db in try wholeRides(in: db) }
+    }
+
+    private func wholeRides(in db: Database) throws -> [Ride] {
+        try Row.fetchAll(
+            db, sql: "SELECT id, start_ms FROM ride WHERE end_ms IS NOT NULL AND motion_dropped = 0 ORDER BY start_ms"
+        ).map { Ride(id: $0["id"], start: $0["start_ms"]) }
     }
 
     /// Writes one ride to a new file at `url`, in the same tables. The new file reads from
@@ -289,6 +296,7 @@ public struct RideStore: Sendable {
             try db.inTransaction {
                 try db.execute(sql: Migration1.sql)
                 try db.execute(sql: Migration2.sql)
+                try db.execute(sql: Migration3.sql)
                 try db.execute(sql: "INSERT INTO ride SELECT * FROM phone.ride WHERE id = ?", arguments: [ride.id])
                 for table in ["gps_point", "motion_sample", "pressure_sample", "ride_event"] {
                     try db.execute(
@@ -300,6 +308,34 @@ public struct RideStore: Sendable {
             try db.execute(sql: "DETACH DATABASE phone")
         }
         try copy.close()
+    }
+
+    // MARK: Room
+
+    /// What the rides take, in bytes. Room that dropped motion left behind doesn't count, since
+    /// new rides fill it before the file grows.
+    public func size() throws -> Int {
+        try writer.read { db in try size(in: db) }
+    }
+
+    private func size(in db: Database) throws -> Int {
+        func number(_ name: String) throws -> Int { try Int.fetchOne(db, sql: "PRAGMA \(name)")! }
+        return try (number("page_count") - number("freelist_count")) * number("page_size")
+    }
+
+    /// Deletes the motion of the oldest rides until the rest fits in `limit` bytes, but only of
+    /// rides whose file is in `onPC`. Where you rode, how fast and how high stays. It's one ride at
+    /// a time, and none during a ride, because that has to be saved meanwhile.
+    public func dropOldMotion(over limit: Int, onPC: Set<String>) async throws {
+        while try await writer.write({ db in
+            let isRiding = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT * FROM ride WHERE end_ms IS NULL)")!
+            guard !isRiding, try size(in: db) > limit,
+                  let oldest = try wholeRides(in: db).first(where: { onPC.contains(rideFileName(start: $0.start)) })
+            else { return false }
+            try db.execute(sql: "UPDATE ride SET motion_dropped = 1 WHERE id = ?", arguments: [oldest.id])
+            try db.execute(sql: "DELETE FROM motion_sample WHERE ride_id = ?", arguments: [oldest.id])
+            return true
+        }) {}
     }
 
     // MARK: Events

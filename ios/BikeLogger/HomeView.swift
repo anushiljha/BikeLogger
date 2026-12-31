@@ -31,6 +31,8 @@ struct HomeView: View {
                 lines("Copying your rides", "You can start when the copy is ready.")
             } else if !recorder.canUseLocation {
                 lines("Location is off", "A ride can't be recorded without it. Allow it for BikeLogger in the iPhone's Settings app.")
+            } else if recorder.isFull {
+                lines("No room for a new ride", "Too many are only on this phone. Open Settings and tap Sync now, and they go to your PC.")
             } else {
                 lines("Ready", milesThisWeek)
                 if newMeters > 0 { NewRoadsLine(meters: newMeters) }
@@ -58,7 +60,7 @@ struct HomeView: View {
 
     private var startButton: some View {
         // A new ride can't be saved until the copy is finished.
-        let canStart = recorder.canUseLocation && !recorder.isExporting
+        let canStart = recorder.canUseLocation && !recorder.isExporting && !recorder.isFull
         return Button { recorder.start() } label: {
             HStack {
                 Text("Start ride")

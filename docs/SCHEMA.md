@@ -1,8 +1,9 @@
 # The ride database
 
 One SQLite file on the phone, `BikeLogger.sqlite`. The tables are made by
-[`Migration1.swift`](../Packages/Persistence/Sources/Persistence/Migration1.swift) and
-[`Migration2.swift`](../Packages/Persistence/Sources/Persistence/Migration2.swift).
+[`Migration1.swift`](../Packages/Persistence/Sources/Persistence/Migration1.swift),
+[`Migration2.swift`](../Packages/Persistence/Sources/Persistence/Migration2.swift) and
+[`Migration3.swift`](../Packages/Persistence/Sources/Persistence/Migration3.swift).
 
 ```mermaid
 erDiagram
@@ -19,6 +20,7 @@ erDiagram
         text route_name
         int motion_hz
         int motion_scale "divide motion by this"
+        int motion_dropped "1 if its motion is only on the PC"
     }
     gps_point {
         int ride_id PK, FK
@@ -76,10 +78,16 @@ erDiagram
 
 An hour of riding, at 100 motion readings a second, takes about 17 MB.
 
+**The phone keeps about 130 hours of motion.** Past 2 GB, the oldest rides that are on the PC lose
+their rows in `motion_sample` there, and `motion_dropped` becomes 1. Their other tables stay, so the
+app still shows them. They are never sent again, and the file on the PC is always whole. The PC
+deletes nothing.
+
 ## Reading it in pandas
 
 On the PC, each ride is a file of its own with these same tables, named after when it
-started, in UTC. **Export all rides** in the app makes one file with every ride instead.
+started, in UTC. **Export all rides** in the app makes one file with every ride instead, without
+the motion that is only on the PC.
 
 [`read_motion.py`](../tools/read_motion.py) divides by `motion_scale`, so every ride comes
 out in m/s² and radians per second, however it was stored:
