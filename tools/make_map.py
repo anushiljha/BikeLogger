@@ -8,8 +8,9 @@ site never learns which part of it you ride in. The area is in degrees. Keep the
 the repo, because it's centered on where you live. It needs `pip install osmium`.
 
 The map holds streets, service roads and paths, with stop signs, traffic lights and
-crossings, and the outlines of buildings. Sidewalks are left out, because they would draw
-nearly every street three times, and so are parking aisles, driveways, drive-throughs and sheds.
+crossings, and the outlines of buildings, water and parks. Sidewalks are left out, because they
+would draw nearly every street three times, and so are parking aisles, driveways, drive-throughs
+and sheds.
 
 It's one SQLite file. The area is cut into squares of 500 m, so the app can read only the
 ones around you:
@@ -19,15 +20,20 @@ ones around you:
     square   id = 1000 * floor(y / 500) + floor(x / 500)
              lines: for each line, its width (1 byte), how many points (2), the points
              signs: for each sign, its kind (1 byte), its heading (1), its point
-             buildings: for each building, how many points (2 bytes), the points
+             buildings, water, parks: for each outline, how many points (2 bytes), the points
 
 A point is x and y inside its square, in quarter meters, 2 bytes each, low byte first. A
 heading is in steps of 2 degrees clockwise from north, or 255 for none. For a stop sign it's
 the way you ride when the sign is for you, and for a crossing the way the road runs.
 
-A building isn't cut at the edge of a square, or the edge would show as a wall. It's whole in
-every square it reaches, so its x and y can be outside the square, and below zero: they're
-signed. The last point joins the first. A courtyard is filled in, since hardly any building has one.
+The last point of an outline joins the first. A building isn't cut at the edge of a square, or
+the edge would show as a wall. It's whole in every square it reaches, so its x and y can be
+outside the square, and below zero: they're signed. Its courtyard is filled in, since hardly any
+building has one.
+
+Water and parks can be kilometers wide, so they are cut, and have to be drawn without a line
+around them. An island is an outline too, and runs the other way around than the water does. So
+fill all the outlines in one go, by the nonzero winding rule, and the islands stay open.
 
 Map data is © OpenStreetMap contributors, under the Open Database License.
 """
@@ -66,8 +72,9 @@ NO_HEADING = 255
 LIGHTS_APART = 40
 CROSSINGS_APART = 15
 
-# In square meters. A smaller one is a shed.
-SMALLEST_BUILDING = 30
+# In square meters. A smaller building is a shed, and smaller water a garden pond.
+SMALLEST = 30
+COLUMNS = ("lines", "signs", "buildings", "water", "parks")
 
 Point = tuple[float, float]
 
@@ -112,19 +119,30 @@ def line_width(road: str, service: str = "", footway: str = "") -> int | None:
     return None
 
 
-def read(source: Path, area: Area) -> tuple[list[tuple[int, list[Point]]], list[Sign], list[list[Point]]]:
-    """The lines that are drawn, with their widths, the signs on them, and the buildings."""
+def shape_column(tags: osmium.osm.TagList) -> str | None:
+    """Where an outline goes, or None for one that isn't drawn."""
+    if tags.get("building", "no") != "no":
+        return "buildings"
+    if tags.get("natural") == "water":
+        return "water"
+    if tags.get("leisure") == "park":
+        return "parks"
+    return None
+
+
+def read(source: Path, area: Area) -> tuple[list[tuple[int, list[Point]]], list[Sign], dict[str, list[list[Point]]]]:
+    """The lines that are drawn, with their widths, the signs on them, and the outlines for each column."""
     lines = []
     signs = {}
-    buildings = []
+    shapes = defaultdict(list)
     # An area is a closed way, or several ways that make one outline together.
-    items = osmium.FileProcessor(str(source)).with_areas(osmium.filter.KeyFilter("building"))
+    items = osmium.FileProcessor(str(source)).with_areas(osmium.filter.KeyFilter("building", "natural", "leisure"))
     # In these files, every node comes before the ways.
-    for item in items.with_filter(osmium.filter.KeyFilter("highway", "building")):
+    for item in items.with_filter(osmium.filter.KeyFilter("highway", "building", "natural", "leisure")):
         tags = item.tags
         if item.is_area():
-            if tags.get("building", "no") != "no":
-                buildings += outlines(item, area)
+            if column := shape_column(tags):
+                shapes[column] += outlines(item, area, with_holes=column != "buildings")
             continue
         if "highway" not in tags or item.is_relation():
             continue
@@ -144,19 +162,22 @@ def read(source: Path, area: Area) -> tuple[list[tuple[int, list[Point]]], list[
             if sign and not (sign.kind == CROSSING and tags["highway"] in PATHS):
                 sign.is_on_line = True
                 sign.heading = heading(sign, points[max(index - 1, 0)], points[min(index + 1, len(points) - 1)])
-    return lines, [sign for sign in signs.values() if sign.is_on_line], buildings
+    return lines, [sign for sign in signs.values() if sign.is_on_line], shapes
 
 
-def outlines(building: osmium.osm.Area, area: Area) -> list[list[Point]]:
-    """Nearly always one. Some buildings are in the map as several that stand apart."""
+def outlines(shape: osmium.osm.Area, area: Area, with_holes: bool) -> list[list[Point]]:
+    """Nearly always one. Some shapes are in the map as several that stand apart."""
+    rings = []
+    for outer in shape.outer_rings():
+        rings += [outer, *shape.inner_rings(outer)] if with_holes else [outer]
     # The file repeats the first point at the end.
-    rings = [[area.point(node.location) for node in ring][:-1] for ring in building.outer_rings()]
-    return [ring for ring in rings if any(map(area.holds, ring)) and size(ring) >= SMALLEST_BUILDING]
+    found = [[area.point(node.location) for node in ring][:-1] for ring in rings]
+    return [ring for ring in found if any(map(area.holds, ring)) and size(ring) >= SMALLEST]
 
 
 def size(outline: list[Point]) -> float:
     """In square meters, by the shoelace formula."""
-    return abs(sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in pairwise([*outline, outline[0]]))) / 2
+    return abs(sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in pairwise([*outline, *outline[:1]]))) / 2
 
 
 def heading(sign: Sign, before: Point, after: Point) -> int:
@@ -213,10 +234,26 @@ def cut(line: list[Point]) -> list[tuple[tuple[int, int], list[Point]]]:
 
 
 def reached(outline: list[Point]) -> list[tuple[int, int]]:
-    """Every square that a building is in, or at least very near to."""
+    """Every square that an outline is in, or at least near to."""
     west, south = square_of((min(x for x, _ in outline), min(y for _, y in outline)))
     east, north = square_of((max(x for x, _ in outline), max(y for _, y in outline)))
     return [(column, row) for row in range(south, north + 1) for column in range(west, east + 1)]
+
+
+def inside(outline: list[Point], square: tuple[int, int]) -> list[Point]:
+    """The part of an outline that is in a square (Sutherland-Hodgman). It keeps its direction."""
+    for axis, sign, edge in ((0, 1, square[0]), (0, -1, square[0] + 1), (1, 1, square[1]), (1, -1, square[1] + 1)):
+        kept = []
+        for a, b in pairwise([*outline, *outline[:1]]):
+            # How far each one is on the side to keep.
+            here, there = (sign * (point[axis] - edge * SQUARE) for point in (a, b))
+            if here >= 0:
+                kept.append(a)
+            if here * there < 0:
+                part = here / (here - there)
+                kept.append((a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part))
+        outline = kept
+    return outline
 
 
 def packed(point: Point, square: tuple[int, int], layout: str = "<HH") -> bytes:
@@ -224,36 +261,38 @@ def packed(point: Point, square: tuple[int, int], layout: str = "<HH") -> bytes:
 
 
 def write(
-    target: Path, area: Area, lines: list[tuple[int, list[Point]]], signs: list[Sign], buildings: list[list[Point]]
+    target: Path, area: Area, lines: list[tuple[int, list[Point]]], signs: list[Sign], shapes: dict[str, list[list[Point]]]
 ) -> None:
     """Writes the map beside `target` first, so the PC never sends half of one."""
     def is_kept(square: tuple[int, int]) -> bool:
         return area.holds(((square[0] + 0.5) * SQUARE, (square[1] + 0.5) * SQUARE))
 
-    squares = defaultdict(lambda: [b"", b"", b""])
+    squares = defaultdict(lambda: dict.fromkeys(COLUMNS, b""))
     for width, line in lines:
         for square, points in cut(line):
             if is_kept(square):
-                squares[square][0] += struct.pack("<BH", width, len(points)) + b"".join(packed(p, square) for p in points)
+                squares[square]["lines"] += struct.pack("<BH", width, len(points)) + b"".join(packed(p, square) for p in points)
     for sign in signs:
         square = square_of(sign.point)
         if square in squares:
-            squares[square][1] += struct.pack("<BB", sign.kind, sign.heading) + packed(sign.point, square)
-    for outline in buildings:
-        for square in filter(is_kept, reached(outline)):
-            squares[square][2] += struct.pack("<H", len(outline)) + b"".join(packed(p, square, "<hh") for p in outline)
+            squares[square]["signs"] += struct.pack("<BB", sign.kind, sign.heading) + packed(sign.point, square)
+    for column, found in shapes.items():
+        for outline in found:
+            for square in filter(is_kept, reached(outline)):
+                points = outline if column == "buildings" else inside(outline, square)
+                # Next to nothing is left of one that only touches the square.
+                if size(points) >= 1:
+                    squares[square][column] += struct.pack("<H", len(points)) + b"".join(packed(p, square, "<hh") for p in points)
 
     draft = target.with_name(target.name + ".draft")
     draft.unlink(missing_ok=True)
     with closing(sqlite3.connect(draft)) as database:
         database.execute("CREATE TABLE map (south REAL, west REAL, x_per_degree REAL, y_per_degree REAL)")
-        database.execute(
-            "CREATE TABLE square (id INTEGER PRIMARY KEY, lines BLOB NOT NULL, signs BLOB NOT NULL, buildings BLOB NOT NULL)"
-        )
+        database.execute(f"CREATE TABLE square (id INTEGER PRIMARY KEY, {', '.join(f'{name} BLOB NOT NULL' for name in COLUMNS)})")
         database.execute("INSERT INTO map VALUES (?, ?, ?, ?)", [area.south, area.west, area.x_per_degree, area.y_per_degree])
         database.executemany(
-            "INSERT INTO square VALUES (?, ?, ?, ?)",
-            [(1000 * row + column, *squares[column, row]) for column, row in sorted(squares, key=lambda square: square[::-1])],
+            "INSERT INTO square VALUES (?, ?, ?, ?, ?, ?)",
+            [(1000 * row + column, *squares[column, row].values()) for column, row in sorted(squares, key=lambda square: square[::-1])],
         )
         database.commit()
     os.replace(draft, target)
@@ -266,16 +305,16 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--area", type=float, nargs=4, required=True, metavar=("SOUTH", "WEST", "NORTH", "EAST"))
     args = parser.parse_args(argv)
     area = Area(*args.area)
-    lines, signs, buildings = read(args.source, area)
+    lines, signs, shapes = read(args.source, area)
     if not lines:
         print("there are no streets in that area, so no map was written; check the order: south, west, north, east")
         return 2
     signs = without_doubles(signs)
-    write(args.target, area, lines, signs, buildings)
+    write(args.target, area, lines, signs, shapes)
     stops, lights, crossings = (sum(sign.kind == kind for sign in signs) for kind in (STOP, LIGHT, CROSSING))
     print(f"{args.target}: {args.target.stat().st_size / 1e6:.2f} MB")
     print(f"{len(lines):,} streets and paths, {stops:,} stop signs, {lights:,} lights, {crossings:,} crossings")
-    print(f"{len(buildings):,} buildings")
+    print(", ".join(f"{name}: {len(shapes[name]):,}" for name in COLUMNS[2:]))
     return 0
 
 
