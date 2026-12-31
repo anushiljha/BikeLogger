@@ -23,10 +23,12 @@ nonisolated struct RidePC: Sendable {
         }
     }
 
-    /// What the PC has: the names of its rides, and the fingerprint of its map, if there is one.
+    /// What the PC has: the names of its rides, the fingerprint of its map, if there is one, and
+    /// how many bytes the rides take, which an older `receive_rides.py` doesn't say.
     nonisolated struct Listing: Decodable {
         let rides: [String]
         let map: String?
+        let size: Int?
     }
 
     nonisolated private struct Saved: Decodable { let sha256: String }

@@ -65,11 +65,14 @@ struct MainView: View {
             splash = .over
             readRides()
         }
+        // Sending can end with old motion making room.
+        .onChange(of: sender.isSending) { recorder.measureRides() }
     }
 
     /// Not during a ride, to spare the battery.
     private func readRides() {
         guard recorder.ride == nil else { return }
+        recorder.measureRides()
         Task {
             do {
                 rides = try await store.pastRides(known: rides)

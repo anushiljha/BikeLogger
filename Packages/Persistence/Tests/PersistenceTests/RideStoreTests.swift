@@ -264,7 +264,7 @@ struct RideStoreTests {
         let ride = try recordRide(in: store, at: 2000)
         let open = try store.startRide(at: 3000, device: "Test", mount: "desk", motionHz: 100, battery: nil)
         try store.save(readings(at: [3010]), gaps: [], to: open, battery: nil)
-        #expect(try store.finishedRides().map(\.start) == [1000, 2000])
+        #expect(try store.wholeRides().map(\.start) == [1000, 2000])
 
         try await store.export(ride, to: folder.copy)
         #expect(try folder.copies() == ["copy.sqlite"])
@@ -275,6 +275,71 @@ struct RideStoreTests {
             #expect(!original.isEmpty)
             #expect(try rows(of: table, in: copy) == original)
         }
+    }
+
+    // MARK: Room
+
+    /// Three finished rides of 20,000 motion readings, about 700 KB each.
+    private func threeLongRides() throws -> [Ride] {
+        try store.stop(ride, at: 1001, gaps: [], battery: nil)
+        return try [1_000_000, 2_000_000, 3_000_000].map { time in
+            let ride = try store.startRide(at: time, device: "Test", mount: "desk", motionHz: 100, battery: nil)
+            var all = motion(at: (1...20_000).map { time + $0 * 10 }, reading: 2.123456789)
+            let others = readings(at: [time + 10, time + 20])
+            (all.gps, all.pressure) = (others.gps, others.pressure)
+            try store.save(all, gaps: [Gap(start: time + 200_000, end: time + 205_000)], to: ride, battery: nil)
+            try store.stop(ride, at: time + 205_000, gaps: [], battery: nil)
+            return ride
+        }
+    }
+
+    @Test func theOldestRidesMakeRoomFirst() async throws {
+        let rides = try threeLongRides()
+        let before = try await store.pastRides(), size = try store.size()
+        let onPC = Set((rides + [ride]).map { rideFileName(start: $0.start) })
+        // Under the limit, nothing goes.
+        try await store.dropOldMotion(over: size, onPC: onPC)
+        #expect(try store.size() == size)
+
+        try await store.dropOldMotion(over: size * 3 / 4, onPC: onPC)
+        #expect(try store.size() <= size * 3 / 4)
+        #expect(try rides.map { try store.motionTimes(of: $0).count } == [0, 20_000, 20_000])
+        // It can't be sent any more, but everything else is still there.
+        #expect(try store.wholeRides() == Array(rides[1...2]))
+        #expect(try await store.pastRides() == before)
+        #expect(try rows(of: "pressure_sample", in: store.writer).count == 6)
+        #expect(try rows(of: "ride_event", in: store.writer).count == 2 + 3 * 3)
+    }
+
+    @Test func aRideThatIsNotOnThePCIsNeverTouched() async throws {
+        let rides = try threeLongRides()
+        try await store.dropOldMotion(over: 0, onPC: [])
+        #expect(try store.wholeRides() == [ride] + rides)
+        try await store.dropOldMotion(over: 0, onPC: [rideFileName(start: rides[1].start)])
+        #expect(try rides.map { try store.motionTimes(of: $0).count } == [20_000, 0, 20_000])
+        #expect(try store.wholeRides() == [ride, rides[0], rides[2]])
+    }
+
+    @Test func nothingIsDroppedDuringARide() async throws {
+        let rides = try threeLongRides()
+        let open = try store.startRide(at: 9_000_000, device: "Test", mount: "desk", motionHz: 100, battery: nil)
+        let onPC = Set(rides.map { rideFileName(start: $0.start) })
+        try await store.dropOldMotion(over: 0, onPC: onPC)
+        #expect(try store.wholeRides() == [ride] + rides)
+        try store.stop(open, at: 9_000_001, gaps: [], battery: nil)
+        try await store.dropOldMotion(over: 0, onPC: onPC)
+        #expect(try store.wholeRides() == [ride, open])
+    }
+
+    /// Deleting leaves the file as long as it was, so new rides have to go in the same place.
+    @Test func newRidesFillTheRoom() async throws {
+        let rides = try threeLongRides()
+        func pages() throws -> Int { try store.writer.read { try Int.fetchOne($0, sql: "PRAGMA page_count")! } }
+        let before = try pages()
+        try await store.dropOldMotion(over: 0, onPC: Set(rides.map { rideFileName(start: $0.start) }))
+        let new = try store.startRide(at: 9_000_000, device: "Test", mount: "desk", motionHz: 100, battery: nil)
+        try store.save(motion(at: (1...20_000).map { 9_000_000 + $0 * 10 }, reading: 2.123456789), gaps: [], to: new, battery: nil)
+        #expect(try pages() == before)
     }
 
     private let tables = ["ride", "gps_point", "motion_sample", "pressure_sample", "ride_event"]

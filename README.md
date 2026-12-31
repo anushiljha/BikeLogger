@@ -62,6 +62,9 @@ can't go is tried again the next time you open the app.
 **Export all rides** makes one file with every ride and opens the share sheet, for when the
 PC can't be reached.
 
+Past 2 GB, about 130 hours of riding, the oldest rides lose their motion on the phone, but only
+the ones the PC has. The PC then has the only copy, so back it up.
+
 ## Making the map
 
 During a ride you see the streets, buildings, water and parks around you, with the stop signs,

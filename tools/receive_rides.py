@@ -13,7 +13,7 @@ sent them, so only YOU, your Tailscale login, gets an answer:
 
 There are four requests, and none can delete or replace a ride:
 
-    GET /rides/       list the rides that are here, with the map's SHA-256
+    GET /rides/       list the rides that are here, with their size and the map's SHA-256
     PUT /rides/NAME   save one; the answer holds the saved file's SHA-256
     PUT /rides/names  save what you call your rides; the answer holds every name that's here
     GET /rides/map    get MAP, the file from make_map.py; the app asks when its SHA-256 is new
@@ -141,6 +141,10 @@ class Rides:
     def list(self) -> list[str]:
         return sorted(path.name for path in self.folder.iterdir() if is_ride_name(path.name))
 
+    def size(self) -> int:
+        """What the rides take, in bytes. The app says so when it gets to be a lot."""
+        return sum((self.folder / name).stat().st_size for name in self.list())
+
     def save(self, name: str, body: Body) -> tuple[bool, str]:
         """Saves `body` as `name`. Returns whether the file is new, and its SHA-256."""
         if not is_ride_name(name):
@@ -266,7 +270,8 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(HTTPStatus.NOT_FOUND, "rides can be listed, not read")
         data = self.server.map_bytes()
         digest = hashlib.sha256(data).hexdigest() if data is not None else None
-        self._send_json(HTTPStatus.OK, {"rides": self.server.rides.list(), "map": digest})
+        rides = self.server.rides
+        self._send_json(HTTPStatus.OK, {"rides": rides.list(), "map": digest, "size": rides.size()})
 
     def _put(self) -> None:
         if self.body is None:

@@ -6,6 +6,8 @@ struct SettingsView: View {
     let recorder: RideRecorder
     let sender: RideSender
     @Binding var appearance: Appearance
+    /// About 1,300 hours of riding.
+    private static let manyOnPC = 20_000_000_000
     @State private var askingForAddress = false
     @State private var typedAddress = ""
     @State private var alertCanSound: Bool?
@@ -61,8 +63,11 @@ struct SettingsView: View {
         } header: {
             Text("Your PC")
         } footer: {
-            if let problem = sender.problem ?? sender.namesProblem ?? sender.mapProblem {
+            if let problem = sender.problem ?? sender.namesProblem ?? sender.mapProblem ?? sender.roomProblem {
                 Text(problem).foregroundStyle(Color(.warn))
+            } else if let size = sender.sizeOnPC, size > Self.manyOnPC {
+                Text("Your rides take \(size.formatted(.byteCount(style: .file))) on your PC. Nothing deletes them there, so make sure it has room.")
+                    .foregroundStyle(Color(.warn))
             } else if sender.address == nil {
                 Text("Set the address, and rides go there by themselves after each stop.")
             } else {
@@ -85,13 +90,15 @@ struct SettingsView: View {
             Button(recorder.isExporting ? "Copying your rides" : "Export all rides", systemImage: "square.and.arrow.up") {
                 Task { await recorder.exportRides() }
             }
-            .disabled(recorder.isExporting)
+            .disabled(recorder.isExporting || !recorder.canExport)
         } header: {
             Text("This phone")
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 if let problem = recorder.exportProblem {
                     Text(problem).foregroundStyle(Color(.warn))
+                } else if !recorder.canExport {
+                    Text("There's no room for a copy of every ride. Tap Sync now, and old rides make room once your PC has them.")
                 }
                 Link("Map © OpenStreetMap contributors", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
                     .font(.footnote)
