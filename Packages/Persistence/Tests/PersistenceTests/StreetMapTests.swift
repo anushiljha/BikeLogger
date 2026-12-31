@@ -43,7 +43,7 @@ struct StreetMapTests {
     @Test func buildingsAreReadIfTheMapHasThem() throws {
         defer { try? FileManager.default.removeItem(at: url) }
         // Three corners, the last one 2 m west of the square.
-        let map = try makeMap(columns: ", buildings BLOB NOT NULL", values: ", x'0300' || x'0400080020000C00F8FF1000'")
+        let map = try makeMap(columns: ", buildings BLOB NOT NULL", values: ", x'03000400080020000C00F8FF1000'")
         #expect(try map.squares(within: 150, of: MapPoint(x: 750, y: 750)).flatMap(\.buildings) == [
             [MapPoint(x: 501, y: 502), MapPoint(x: 508, y: 503), MapPoint(x: 498, y: 504)],
         ])
