@@ -12,9 +12,9 @@ and reports every gap when a ride ends.
 
 Early building. The app records a ride, sounds an alert if recording stops, sums the ride up
 when you stop, and sends it to your own PC over a private network. If you forget to stop, the
-ride ends by itself after 3 minutes without riding. During a ride, the Lock Screen shows the
-speed, the miles and the streets around you. Next come tests on real rides, first of all with
-the phone locked.
+ride ends by itself after 3 minutes without riding. During a ride, the app and the Lock Screen
+show the speed, the miles and the streets around you, turned so that you always ride up. Next
+come tests on real rides.
 
 ## Layout
 
@@ -63,7 +63,7 @@ PC can't be reached.
 
 ## Making the map
 
-The Lock Screen shows the streets around you, with their stop signs, traffic lights and
+During a ride you see the streets around you, with their stop signs, traffic lights and
 crossings. They come from [OpenStreetMap](https://www.openstreetmap.org/copyright), in one
 small file you make on your PC. Without it, only the way you came is drawn. Volunteers make
 the map and signs are missing from it, so no sign on the screen doesn't mean no stop.
@@ -82,4 +82,4 @@ Map data is © OpenStreetMap contributors, under the
 ## License
 
 MIT, see [LICENSE](LICENSE). The Funnel typeface has its own,
-[the SIL Open Font License](ios/BikeLoggerWidgets/Fonts/Funnel-OFL.txt).
+[the SIL Open Font License](ios/Common/Fonts/Funnel-OFL.txt).

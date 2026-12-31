@@ -8,6 +8,12 @@
 	<string>To record air pressure, which shows the hills on your ride.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>UIAppFonts</key>
+	<array>
+		<string>FunnelDisplay-ExtraBold.ttf</string>
+		<string>FunnelSans-Bold.ttf</string>
+		<string>FunnelSans-SemiBold.ttf</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

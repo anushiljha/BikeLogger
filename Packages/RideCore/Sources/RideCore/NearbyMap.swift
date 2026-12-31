@@ -71,15 +71,10 @@ public struct NearbyMap: Sendable {
         }
 
         for sign in squares.flatMap(\.signs) {
-            var angle = 0.0
+            var angle = sign.angle(from: heading)
             var point = drawn(sign.point)
-            if let own = sign.heading {
-                // From -180 to 180.
-                angle = (own - heading).remainder(dividingBy: 360)
-            }
             if sign.kind != .crossing {
-                // One that faces another road isn't for you.
-                guard abs(angle) <= 60 else { continue }
+                guard sign.isForYou(heading: heading) else { continue }
                 let side = angle * .pi / 180
                 point = Point(x: point.x + Self.beside * cos(side), y: point.y + Self.beside * sin(side))
                 angle = 0

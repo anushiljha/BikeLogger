@@ -12,6 +12,10 @@ final class RideRecorder {
     /// What has been saved of this ride, or of the last one once it's stopped.
     private(set) var coverage: RideCoverage?
     private(set) var gpsCount = 0
+    /// Where this ride has been, up to the newest fix.
+    private(set) var track = RideTrack()
+    /// How much of it has been saved. Like the recorded time, it moves when a save does.
+    private(set) var savedMeters = 0.0
     private(set) var problem: String?
     private(set) var isExporting = false
     private(set) var exportProblem: String?
@@ -20,7 +24,6 @@ final class RideRecorder {
     /// Called after every ride, also when it ended by itself with the phone locked.
     var rideEnded: (() -> Void)?
 
-    private var track = RideTrack()
     private var stopDetector = StopDetector()
     private var sensorsStarted = 0
     private var saving: Task<Void, Never>?
@@ -52,6 +55,11 @@ final class RideRecorder {
 
     /// You've been stopped for 2 minutes. Everything is still recorded, and riding on cancels it.
     var isPaused: Bool { stopDetector.state == .paused }
+
+    /// For a paused ride.
+    var secondsUntilEnd: Int { max(0, (stopDetector.end ?? now) - now) / 1000 }
+
+    var secondsSinceSave: Int { (now - (coverage?.end ?? now)) / 1000 }
 
     /// In m/s, or nil when the last fix is too old to trust.
     var speed: Double? {
@@ -153,6 +161,7 @@ final class RideRecorder {
         self.coverage = coverage
         self.gpsCount = gpsCount
         self.track = track
+        savedMeters = track.meters
         self.stopDetector = stopDetector
         sensorsStarted = now
         sensors.start(at: sensorsStarted)
@@ -197,6 +206,7 @@ final class RideRecorder {
         )
         sensors.readings = Readings()
         gpsCount += readings.gps.count
+        savedMeters = track.meters
         self.coverage = next
         return next
     }
