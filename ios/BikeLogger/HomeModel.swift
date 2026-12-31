@@ -72,7 +72,8 @@ final class HomeModel {
     @ObservationIgnored var reduceMotion = false
 
     private let compass = Compass()
-    private var past: [PastRide] = [], newRoads: [PastRide.ID: NewRoads] = [:]
+    private var past: [PastRide] = []
+    private var newRoads: [PastRide.ID: NewRoads] = [:]
     /// The day the rides were read, since last week is another one after Saturday.
     private var day: Date?
     private var rides: [RideLines] = []
