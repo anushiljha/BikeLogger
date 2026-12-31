@@ -292,11 +292,12 @@ final class HomeModel {
         pull?.target = kept?.target ?? Target(name: name, place: grid.place(place))
     }
 
-    func letGoOfArrow() {
+    /// `isMeant` is false when iOS took the finger away, for a phone call for example.
+    func letGoOfArrow(isMeant: Bool = true) {
         guard let pull, let camera = map.camera else { return }
         let from = arrow(at: MovingMap.now, on: camera)
         // Back at the sign means never mind.
-        target = pull.finger.y > signFrame.minY - 13 ? nil : pull.target
+        target = isMeant && pull.finger.y <= signFrame.minY - 13 ? pull.target : nil
         self.pull = nil
         look()
         if let from { fly(from: from, isToYou: false, over: 0.46) }
@@ -344,7 +345,7 @@ final class HomeModel {
             isLeaving = true
             isSearching = false
         }
-        guard start() else { return reset() }
+        guard start() else { return isLeaving = false }
         target = nil
         stop = .around
         isOnYou = true

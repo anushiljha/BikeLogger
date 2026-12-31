@@ -6,6 +6,8 @@ struct HomeMap: View {
     let home: HomeModel
     @State private var dragStart: HomeCamera?
     @State private var isDragging = false
+    /// Goes back by itself, also when a call takes the finger away.
+    @GestureState private var isTouching = false
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -24,6 +26,11 @@ struct HomeMap: View {
         .clipped()
         .contentShape(.rect)
         .gesture(touch)
+        .onChange(of: isTouching) {
+            guard !isTouching else { return }
+            dragStart = nil
+            isDragging = false
+        }
         .onChange(of: colorScheme, initial: true) { home.map.use(isDark: colorScheme == .dark) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("The streets around you, and every road you have ridden")
@@ -51,6 +58,7 @@ struct HomeMap: View {
     /// Drag the map, or tap your dot.
     private var touch: some Gesture {
         DragGesture(minimumDistance: 0)
+            .updating($isTouching) { _, isTouching, _ in isTouching = true }
             .onChanged { finger in
                 if dragStart == nil {
                     dragStart = home.map.camera

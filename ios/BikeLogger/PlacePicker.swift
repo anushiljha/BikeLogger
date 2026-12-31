@@ -18,6 +18,10 @@ struct PlacePicker: View {
     @State private var map = MovingMap()
     @State private var street: String?
     @State private var dragStart: HomeCamera?
+    /// How far the finger had moved by then, such as during a pinch.
+    @State private var movedBefore = CGSize.zero
+    /// Goes back by itself, also when a call takes the fingers away.
+    @GestureState private var isTouching = false
     @State private var isPinching = false
     @State private var isNaming = false
     @State private var name = ""
@@ -88,7 +92,12 @@ struct PlacePicker: View {
         }
         .clipped()
         .contentShape(.rect)
-        .gesture(drag.simultaneously(with: pinch))
+        .gesture(drag.simultaneously(with: pinch).updating($isTouching) { _, isTouching, _ in isTouching = true })
+        .onChange(of: isTouching) {
+            guard !isTouching else { return }
+            dragStart = nil
+            isPinching = false
+        }
         .ignoresSafeArea(edges: .top)
         .onChange(of: colorScheme, initial: true) { map.use(isDark: colorScheme == .dark) }
         .accessibilityElement()
@@ -99,9 +108,12 @@ struct PlacePicker: View {
         DragGesture()
             .onChanged { finger in
                 guard !isPinching else { return }
-                let start = dragStart ?? map.camera
-                dragStart = start
-                if let start { map.jump(to: start.dragged(x: finger.translation.width, y: finger.translation.height)) }
+                if dragStart == nil { (dragStart, movedBefore) = (map.camera, finger.translation) }
+                if let dragStart {
+                    map.jump(to: dragStart.dragged(
+                        x: finger.translation.width - movedBefore.width, y: finger.translation.height - movedBefore.height
+                    ))
+                }
                 readStreet()
             }
             .onEnded { finger in

@@ -13,6 +13,8 @@ struct HomeView: View {
     @State private var isVisible = false
     @State private var isPressed = false
     @State private var isPulling = false
+    /// Goes back by itself, also when a call takes the finger away and nothing says that the gesture ended.
+    @GestureState private var isTouching = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -126,6 +128,12 @@ struct HomeView: View {
             .animation(.settle(0.3), value: isPressed)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { home.signFrame = $0 }
             .gesture(tapOrPull)
+            .onChange(of: isTouching) {
+                guard !isTouching else { return }
+                home.letGoOfArrow(isMeant: false)
+                isPressed = false
+                isPulling = false
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(place.map { "\($0.name). Start ride, \($0.miles) miles" } ?? "Start ride")
@@ -135,6 +143,7 @@ struct HomeView: View {
     /// One gesture, so that starting to pull can't be taken for a tap.
     private var tapOrPull: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($isTouching) { _, isTouching, _ in isTouching = true }
             .onChanged { finger in
                 // Gloves and a phone on a handlebar aren't steady, so a tap can move this much.
                 if hypot(finger.translation.width, finger.translation.height) > 16 { isPulling = true }
