@@ -39,6 +39,20 @@ struct SurroundingsTests {
         #expect(Surroundings(around: here, heading: 0, squares: [], route: road).route == [road])
     }
 
+    @Test func anOutlineIsWholeIfAnyOfItIsNear() {
+        // One reaches in from too far away, one is around you, and one is too far away.
+        let outlines: [[UInt8]] = [
+            [3, 0], bytes(910, 750), bytes(990, 750), bytes(990, 800),
+            [4, 0], bytes(510, 510), bytes(990, 510), bytes(990, 990), bytes(510, 990),
+            [3, 0], bytes(920, 750), bytes(990, 750), bytes(990, 800),
+        ]
+        let square = MapSquare(id: 1001, lines: [], signs: [], buildings: outlines.flatMap(\.self), water: outlines[4...8].flatMap(\.self))
+        let near = Surroundings(around: here, heading: 0, squares: [square], route: [])
+        #expect(near.buildings == Array(square.buildings[0...1]))
+        #expect(near.water == square.water && near.water.count == 1)
+        #expect(near.parks.isEmpty)
+    }
+
     @Test func onlySignsNearbyAndForYou() {
         // Stop signs for riding north and east, a light, one too far away, and a crossing.
         let signs: [[UInt8]] = [
