@@ -28,6 +28,7 @@ class Town:
         self.folder = folder
         self.nodes: list[str] = []
         self.ways: list[str] = []
+        self.relations: list[str] = []
 
     @staticmethod
     def _tags(tags: dict[str, str]) -> str:
@@ -43,9 +44,20 @@ class Town:
         refs = "".join(f'<nd ref="{node}"/>' for node in nodes)
         self.ways.append(f'<way id="{len(self.ways) + 1}" version="1">{refs}{self._tags(tags)}</way>')
 
+    def outline(self, *corners: tuple[float, float], **tags: str) -> None:
+        """A closed way, which ends where it starts."""
+        nodes = [self.node(*corner) for corner in corners]
+        self.way(*nodes, nodes[0], **tags)
+
+    def relation(self, *roles: str, **tags: str) -> None:
+        """Puts the last ways together, one for each role."""
+        first = len(self.ways) - len(roles) + 1
+        members = "".join(f'<member type="way" ref="{first + at}" role="{role}"/>' for at, role in enumerate(roles))
+        self.relations.append(f'<relation id="{len(self.relations) + 1}" version="1">{members}{self._tags(tags)}</relation>')
+
     def make(self, area: list[str] = AREA) -> int:
         source = self.folder / "town.osm"
-        source.write_text(f'<osm version="0.6">{"".join(self.nodes + self.ways)}</osm>', encoding="utf-8")
+        source.write_text(f'<osm version="0.6">{"".join(self.nodes + self.ways + self.relations)}</osm>', encoding="utf-8")
         return make_map.main([str(source), str(self.target), "--area", *area])
 
     @property
@@ -56,7 +68,7 @@ class Town:
         """The lines in each square, and every sign, back in meters from the corner."""
         lines, signs = defaultdict(list), []
         with closing(sqlite3.connect(self.target)) as database:
-            rows = database.execute("SELECT * FROM square").fetchall()
+            rows = database.execute("SELECT id, lines, signs FROM square").fetchall()
         for number, line_bytes, sign_bytes in rows:
             row, column = divmod(number, 1000)
 
@@ -71,6 +83,23 @@ class Town:
                 at += 3 + 4 * count
             signs += [(kind, heading, place(x, y)) for kind, heading, x, y in struct.iter_unpack("<BBHH", sign_bytes)]
         return dict(lines), signs
+
+    def buildings(self) -> dict[tuple[int, int], list[set]]:
+        """The corners of the buildings in each square that has any, in meters from the corner of the map."""
+        found = defaultdict(list)
+        with closing(sqlite3.connect(self.target)) as database:
+            rows = database.execute("SELECT id, buildings FROM square").fetchall()
+        for number, data in rows:
+            row, column = divmod(number, 1000)
+            at = 0
+            while at < len(data):
+                count, = struct.unpack_from("<H", data, at)
+                values = struct.unpack_from(f"<{2 * count}h", data, at + 2)
+                corners = {(column * 500 + x / 4, row * 500 + y / 4) for x, y in zip(values[::2], values[1::2])}
+                assert len(corners) == count, "a corner is there twice"
+                found[column, row].append(corners)
+                at += 2 + 4 * count
+        return dict(found)
 
 
 @pytest.fixture
@@ -170,9 +199,60 @@ def test_a_junction_has_one_light_and_no_crossings(town: Town) -> None:
     assert sorted(town.read()[1]) == [(LIGHT, NO_HEADING, (480, 100)), (CROSSING, 45, (600, 100))]
 
 
+def box(x: float, y: float, width: float, height: float) -> list[tuple[float, float]]:
+    return [(x, y), (x + width, y), (x + width, y + height), (x, y + height)]
+
+
+def test_a_building_is_in_the_map_even_far_from_a_street(town: Town) -> None:
+    town.way(town.node(100, 100), town.node(200, 100), highway="residential")
+    house = [(1100, 1100), (1112, 1100), (1112, 1106), (1106, 1106), (1106, 1110), (1100, 1110)]
+    town.outline(*house, building="house")
+    town.make()
+    assert town.buildings() == {(2, 2): [set(house)]}
+
+
+@pytest.mark.parametrize(("corner", "squares"), [
+    ((490, 100), [(0, 0), (1, 0)]),
+    ((490, 490), [(0, 0), (0, 1), (1, 0), (1, 1)]),
+])
+def test_a_building_on_an_edge_is_whole_in_every_square_it_reaches(
+    town: Town, corner: tuple[float, float], squares: list[tuple[int, int]]
+) -> None:
+    town.way(town.node(100, 50), town.node(200, 50), highway="residential")
+    town.outline(*box(*corner, 30, 20), building="yes")
+    town.make()
+    assert town.buildings() == {square: [set(box(*corner, 30, 20))] for square in squares}
+
+
+def test_what_is_not_drawn_as_a_building(town: Town) -> None:
+    town.way(town.node(100, 50), town.node(200, 50), highway="residential")
+    town.outline(*box(100, 100, 5, 5), building="shed")
+    town.outline(*box(100, 200, 20, 20), building="no")
+    town.outline(*box(100, 300, 20, 20), leisure="park")
+    town.outline(*box(100, 400, 20, 20), highway="pedestrian", area="yes")
+    town.outline(*box(-100, 100, 20, 20), building="yes")
+    town.way(*(town.node(*corner) for corner in box(300, 100, 20, 20)), building="yes")
+    town.make()
+    assert town.buildings() == {}
+
+
+def test_a_building_of_several_outlines(town: Town) -> None:
+    """Two wings that stand apart, one with a courtyard, which is filled in."""
+    town.way(town.node(100, 50), town.node(200, 50), highway="residential")
+    town.outline(*box(100, 100, 40, 40))
+    town.outline(*box(110, 110, 10, 10))
+    town.outline(*box(200, 100, 20, 40))
+    town.relation("outer", "inner", "outer", type="multipolygon", building="school")
+    town.make()
+    (square, found), = town.buildings().items()
+    assert square == (0, 0)
+    assert sorted(found, key=min) == [set(box(100, 100, 40, 40)), set(box(200, 100, 20, 40))]
+
+
 def test_the_same_streets_make_the_same_file(town: Town) -> None:
     """The phone downloads the map again only when its bytes change."""
     town.way(town.node(100, 100), town.node(2100, 900), highway="residential")
+    town.outline(*box(300, 300, 20, 20), building="yes")
     town.make()
     first = town.target.read_bytes()
     town.make()
