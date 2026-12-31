@@ -1,4 +1,5 @@
 import Persistence
+import RideCore
 import SwiftUI
 
 /// Three tabs. A ride takes the whole screen instead, so no tab is tapped by accident, and
