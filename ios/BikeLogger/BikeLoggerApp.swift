@@ -8,6 +8,7 @@ struct BikeLoggerApp: App {
     @State private var sender: RideSender?
 
     init() {
+        useFunnelInTitles()
         guard let store else { return }
         let recorder = RideRecorder(store: store), sender = RideSender(store: store)
         // Not from a view, because those aren't sure to notice anything while the phone is locked.

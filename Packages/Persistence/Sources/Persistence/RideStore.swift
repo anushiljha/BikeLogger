@@ -12,8 +12,19 @@ public struct PastRide: Equatable, Identifiable, Sendable {
     public let ride: Ride
     public let coverage: RideCoverage
     public let gpsCount: Int
+    public let track: RideTrack
+    /// What you call the route, or nil.
+    public fileprivate(set) var name: String?
 
     public var id: Int64 { ride.id }
+
+    public init(ride: Ride, coverage: RideCoverage, gpsCount: Int, track: RideTrack, name: String? = nil) {
+        self.ride = ride
+        self.coverage = coverage
+        self.gpsCount = gpsCount
+        self.track = track
+        self.name = name
+    }
 }
 
 /// The rides on this phone, in one SQLite file. Only this package talks to it. Times are
@@ -151,13 +162,22 @@ public struct RideStore: Sendable {
     }
 
     /// The rides that were stopped, newest first. Their gaps were saved as they were found,
-    /// which spares reading the motion again: 360,000 rows for an hour.
-    public func pastRides() async throws -> [PastRide] {
-        try await writer.read { db in
+    /// which spares reading the motion again: 360,000 rows for an hour. A stopped ride only
+    /// ever changes its name, so nothing else is read again for the ones in `known`.
+    public func pastRides(known: [PastRide] = []) async throws -> [PastRide] {
+        let known = Dictionary(uniqueKeysWithValues: known.map { ($0.id, $0) })
+        return try await writer.read { db in
             try Row.fetchAll(
-                db, sql: "SELECT id, start_ms, end_ms FROM ride WHERE end_ms IS NOT NULL ORDER BY start_ms DESC"
+                db, sql: """
+                    SELECT id, start_ms, end_ms, nullif(route_name, '') AS name
+                    FROM ride WHERE end_ms IS NOT NULL ORDER BY start_ms DESC
+                    """
             ).map { row in
-                let ride = Ride(id: row["id"], start: row["start_ms"])
+                let ride = Ride(id: row["id"], start: row["start_ms"]), name: String? = row["name"]
+                if var past = known[ride.id] {
+                    past.name = name
+                    return past
+                }
                 let gaps = try Row.fetchAll(
                     db, sql: "SELECT t_ms, gap_ms FROM ride_event WHERE ride_id = ? AND kind = 'gap' ORDER BY t_ms",
                     arguments: [ride.id]
@@ -168,24 +188,48 @@ public struct RideStore: Sendable {
                 return PastRide(
                     ride: ride,
                     coverage: RideCoverage(start: ride.start, end: row["end_ms"], gaps: gaps),
-                    gpsCount: try gpsCount(of: ride, in: db)
+                    gpsCount: try gpsCount(of: ride, in: db), track: try track(of: ride.id, isOver: true, in: db),
+                    name: name
                 )
             }
         }
     }
 
-    /// Where the ride has been so far.
-    public func track(of ride: Ride) throws -> RideTrack {
-        try writer.read { db in try track(of: ride.id, in: db) }
+    /// An empty name clears the one it had. It's stored as empty, not as NULL, because your PC
+    /// keeps the old name until it's told about the new one.
+    public func name(_ ride: Ride, _ name: String) throws {
+        try writer.write { db in
+            try db.execute(sql: "UPDATE ride SET route_name = ? WHERE id = ?", arguments: [name, ride.id])
+        }
     }
 
-    private func track(of ride: Int64, in db: Database) throws -> RideTrack {
-        var track = RideTrack()
+    /// What your PC has to know: the name of every ride that was ever given one, by the ride's
+    /// file there. It's empty if the name was cleared.
+    public func names() throws -> [String: String] {
+        try writer.read { db in
+            let rows = try Row.fetchAll(
+                db, sql: "SELECT start_ms, route_name FROM ride WHERE end_ms IS NOT NULL AND route_name IS NOT NULL"
+            )
+            return Dictionary(rows.map { (rideFileName(start: $0["start_ms"]), $0["route_name"]) }) { $1 }
+        }
+    }
+
+    /// Where the ride has been so far.
+    public func track(of ride: Ride) throws -> RideTrack {
+        try writer.read { db in try track(of: ride.id, isOver: false, in: db) }
+    }
+
+    /// Two old rides hold hours of parking, because Stop was forgotten, and GPS indoors added half
+    /// a mile to one. So a ride that's over is read up to where it would have ended by itself.
+    private func track(of ride: Int64, isOver: Bool, in db: Database) throws -> RideTrack {
+        var track = RideTrack(), detector = StopDetector()
         let rows = try Row.fetchCursor(
             db, sql: "SELECT t_ms, lat, lon, speed_mps, course_deg FROM gps_point WHERE ride_id = ? ORDER BY t_ms",
             arguments: [ride]
         )
         while let row = try rows.next() {
+            detector.add(time: row["t_ms"], speed: row["speed_mps"])
+            if isOver, detector.state == .ended { break }
             track.add(
                 time: row["t_ms"], place: Place(latitude: row["lat"], longitude: row["lon"]),
                 speed: row["speed_mps"], course: row["course_deg"]
@@ -199,7 +243,7 @@ public struct RideStore: Sendable {
         try await writer.read { db in
             let rides = try Int64.fetchAll(db, sql: "SELECT id FROM ride WHERE end_ms IS NOT NULL ORDER BY start_ms DESC")
             for ride in rides {
-                let track = try track(of: ride, in: db)
+                let track = try track(of: ride, isOver: true, in: db)
                 if track.meters >= meters { return track.route }
             }
             return nil

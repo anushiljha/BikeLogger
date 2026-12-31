@@ -4,8 +4,8 @@ import RideCore
 import UIKit
 
 /// Sends finished rides to your PC. The PC says which ones it has, so nothing is kept here
-/// about what was sent, and a ride that couldn't go is caught the next time. Then it gets
-/// the map, if the PC has a new one.
+/// about what was sent, and a ride that couldn't go is caught the next time. Then it sends
+/// what you call them, and gets the map if the PC has a new one.
 @Observable
 final class RideSender {
     /// The PC's address, once it has worked. Nil until then, and nothing is sent by itself.
@@ -13,9 +13,12 @@ final class RideSender {
     private(set) var isSending = false
     private(set) var allSent = false
     private(set) var problem: String?
+    private(set) var namesProblem: String?
     private(set) var hasLatestMap = false
     private(set) var mapProblem: String?
 
+    /// Something changed while it was sending, such as a name given right after Stop.
+    private var isBehind = false
     private let store: RideStore
 
     init(store: RideStore) {
@@ -24,20 +27,27 @@ final class RideSender {
 
     /// Sends every ride the PC doesn't have, to the address in use or to a newly typed one.
     func send(to typed: String? = nil) async {
-        guard !isSending, let typed = typed ?? address else { return }
+        guard !isSending else {
+            isBehind = true
+            return
+        }
+        guard let typed = typed ?? address else { return }
         guard let pc = RidePC(typed: typed) else {
             problem = "That isn't an https address, such as https://pc.example.ts.net/rides/."
             return
         }
         isSending = true
+        isBehind = false
         allSent = false
         problem = nil
+        namesProblem = nil
         hasLatestMap = false
         mapProblem = nil
         let time = BackgroundTime()
         defer {
             time.end()
             isSending = false
+            if isBehind { Task { await send() } }
         }
         do {
             let listing = try await pc.listing()
@@ -51,6 +61,7 @@ final class RideSender {
                 there.insert(name)
             }
             allSent = true
+            await sendNames(to: pc)
             if let map = listing.map { await getMap(map, from: pc) }
         } catch let found as RidePC.Problem {
             problem = found.sentence
@@ -59,7 +70,19 @@ final class RideSender {
         }
     }
 
-    /// The rides are safe by now, so trouble with the map is told apart from trouble with them.
+    /// The rides are safe by now, so trouble with the names or the map is told apart from
+    /// trouble with them.
+    private func sendNames(to pc: RidePC) async {
+        do {
+            let names = try store.names()
+            if !names.isEmpty { try await pc.send(names) }
+        } catch let found as RidePC.Problem {
+            namesProblem = found.sentence
+        } catch {
+            namesProblem = "Couldn't read the names of your rides. \(error.localizedDescription)"
+        }
+    }
+
     private func getMap(_ fingerprint: String, from pc: RidePC) async {
         do {
             if await MapFile.fingerprint() != fingerprint {

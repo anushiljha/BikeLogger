@@ -94,26 +94,3 @@ private nonisolated struct Shield: Shape {
         }
     }
 }
-
-/// The ride so far, north up and as large as fits.
-private nonisolated struct SmallRoute: Shape {
-    let route: [Place]
-
-    func path(in rect: CGRect) -> Path {
-        guard let first = route.first, let last = route.last else { return Path() }
-        // About 60 places are plenty at this size.
-        let places = stride(from: 0, to: route.count, by: route.count / 60 + 1).map { route[$0] } + [last]
-        let points = places.map(MapGrid(around: first).point)
-        let xs = points.map(\.x), ys = points.map(\.y)
-        let left = xs.min()!, right = xs.max()!, bottom = ys.min()!, top = ys.max()!
-        let scale = rect.width / max(right - left, top - bottom, 1)
-        return Path { path in
-            path.addLines(points.map { point in
-                CGPoint(
-                    x: rect.midX + (point.x - (left + right) / 2) * scale,
-                    y: rect.midY - (point.y - (bottom + top) / 2) * scale
-                )
-            })
-        }
-    }
-}

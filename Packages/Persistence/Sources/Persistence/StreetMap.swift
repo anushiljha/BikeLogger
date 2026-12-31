@@ -24,7 +24,15 @@ public final class StreetMap {
 
     /// The squares with anything within `meters` of `point`. One with nothing to draw is empty.
     public func squares(within meters: Double, of point: MapPoint) throws -> [MapSquare] {
-        let ids = MapGrid.squares(within: meters, of: point)
+        try squares(MapGrid.squares(within: meters, of: point))
+    }
+
+    /// The same for a whole route.
+    public func squares(within meters: Double, of route: [MapPoint]) throws -> [MapSquare] {
+        try squares(Array(Set(route.flatMap { MapGrid.squares(within: meters, of: $0) })))
+    }
+
+    private func squares(_ ids: [Int]) throws -> [MapSquare] {
         loaded = loaded.filter { ids.contains($0.key) }
         for id in ids where loaded[id] == nil {
             let row = try file.read { db in

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Your PC, where `tools/receive_rides.py` waits for rides. It takes these three requests
+/// Your PC, where `tools/receive_rides.py` waits for rides. It takes these four requests
 /// and no other, so nothing the app does can remove or replace a ride there.
 nonisolated struct RidePC: Sendable {
     /// Ends in a slash, and names are added after it.
@@ -8,7 +8,7 @@ nonisolated struct RidePC: Sendable {
 
     /// Why a request came to nothing.
     nonisolated enum Problem: Error {
-        case noAnswer, turnedAway, noRoom, notSaved, wrongAddress, noMap
+        case noAnswer, turnedAway, noRoom, notSaved, namesNotSaved, wrongAddress, noMap
 
         var sentence: String {
             switch self {
@@ -16,6 +16,7 @@ nonisolated struct RidePC: Sendable {
             case .turnedAway: "Your PC turned the ride away. It only takes rides from your Tailscale login."
             case .noRoom: "Your PC is out of room."
             case .notSaved: "The ride didn't save on your PC."
+            case .namesNotSaved: "The names of your rides didn't save on your PC. Check that it runs the newest receive_rides.py."
             case .wrongAddress: "There's no place for rides at that address. It usually ends in /rides/."
             case .noMap: "The new map didn't arrive. The app tries again the next time you open it."
             }
@@ -29,6 +30,8 @@ nonisolated struct RidePC: Sendable {
     }
 
     nonisolated private struct Saved: Decodable { let sha256: String }
+
+    nonisolated private struct SavedNames: Decodable { let names: [String: String] }
 
     /// Reads the address as typed or pasted. Nil unless it's a plain `https` one.
     init?(typed: String) {
@@ -98,6 +101,23 @@ nonisolated struct RidePC: Sendable {
               let sent = try? Data(contentsOf: file, options: .alwaysMapped),
               saved.sha256 == sha256(sent)
         else { throw .notSaved }
+    }
+
+    /// Sends what you call your rides, by their files. The PC keeps the names of any others.
+    @concurrent
+    func send(_ names: [String: String]) async throws(Problem) {
+        var request = URLRequest(url: address.appending(path: "names"))
+        request.httpMethod = "PUT"
+
+        let session = Self.session()
+        defer { session.invalidateAndCancel() }
+        guard let body = try? JSONEncoder().encode(names) else { throw .namesNotSaved }
+        guard let (data, response) = try? await session.upload(for: request, from: body, delegate: SameHostOnly()) else {
+            throw .noAnswer
+        }
+        guard Self.status(of: response) == 200, let saved = try? JSONDecoder().decode(SavedNames.self, from: data),
+              names.allSatisfy({ saved.names[$0.key] == $0.value })
+        else { throw .namesNotSaved }
     }
 
     /// Gives up after 30 seconds without progress, or 10 minutes in all: an hour of riding

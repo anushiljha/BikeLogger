@@ -15,3 +15,8 @@ public func hectopascals(fromKilopascals kilopascals: Double) -> Double {
 public func milesPerHour(fromMetersPerSecond metersPerSecond: Double) -> Double {
     metersPerSecond * 2.23694
 }
+
+/// Only for showing a distance.
+public func miles(fromMeters meters: Double) -> Double {
+    meters / 1609.344
+}

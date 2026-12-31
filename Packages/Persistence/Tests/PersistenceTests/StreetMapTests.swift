@@ -27,6 +27,9 @@ struct StreetMapTests {
         let square = try #require(try map.squares(within: 150, of: here).first)
         #expect(square.lines.first?.points == [MapPoint(x: 501, y: 502), MapPoint(x: 508, y: 503)])
         #expect(square.signs.first?.point == MapPoint(x: 504, y: 505))
+        // A route through the square finds it once.
+        let route = [here, MapPoint(x: 760, y: 750), MapPoint(x: 5250, y: 5250)]
+        #expect(try map.squares(within: 150, of: route).flatMap(\.lines).count == 1)
         // Outside the map there is nothing to draw.
         #expect(try map.squares(within: 10, of: MapPoint(x: 5250, y: 5250)).flatMap(\.lines).isEmpty)
     }
