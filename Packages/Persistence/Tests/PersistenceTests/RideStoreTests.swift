@@ -191,7 +191,7 @@ struct RideStoreTests {
         try store.save(readings, gaps: [], to: ride, battery: nil)
         let ridden = try store.track(of: ride).meters
         readings.gps = (100..<200).map { GPSPoint(fix(at: 1000 + $0 * 1000, latitude: 10.0099, speed: 0))! }
-            + (200..<400).map { GPSPoint(fix(at: 1000 + $0 * 1000, latitude: 10 + Double($0 % 2) / 10_000, speed: 1.5))! }
+            + (200..<400).map { GPSPoint(fix(at: 1000 + $0 * 1000, latitude: 10.0099 + Double($0 % 2) / 10_000, speed: 1.5))! }
         try store.save(readings, gaps: [], to: ride, battery: nil)
         try store.stop(ride, at: 500_000, gaps: [], battery: nil)
 
