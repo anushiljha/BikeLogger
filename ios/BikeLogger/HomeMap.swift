@@ -4,10 +4,6 @@ import SwiftUI
 /// The map on Home, turned the way you face, with your dot, your street's name and the places you keep.
 struct HomeMap: View {
     let home: HomeModel
-    @State private var dragStart: HomeCamera?
-    @State private var isDragging = false
-    /// Goes back by itself, also when a call takes the finger away.
-    @GestureState private var isTouching = false
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -25,12 +21,10 @@ struct HomeMap: View {
         }
         .clipped()
         .contentShape(.rect)
-        .gesture(touch)
-        .onChange(of: isTouching) {
-            guard !isTouching else { return }
-            dragStart = nil
-            isDragging = false
-        }
+        .modifier(MapTouches(
+            map: home.map, canMove: !home.isSearching, canStop: !home.isOnYou,
+            dragged: home.dragged, pinched: home.pinched, letGo: home.letGo, tapped: tapped
+        ))
         .onChange(of: colorScheme, initial: true) { home.map.use(isDark: colorScheme == .dark) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("The streets around you, and every road you have ridden")
@@ -53,30 +47,7 @@ struct HomeMap: View {
         .allowsHitTesting(false)
     }
 
-    // MARK: Touching
-
-    /// Drag the map, or tap your dot.
-    private var touch: some Gesture {
-        DragGesture(minimumDistance: 0)
-            .updating($isTouching) { _, isTouching, _ in isTouching = true }
-            .onChanged { finger in
-                if dragStart == nil {
-                    dragStart = home.map.camera
-                    // A finger stops a map that is still gliding on.
-                    if !home.isOnYou, let dragStart { home.map.jump(to: dragStart) }
-                }
-                let isFar = hypot(finger.translation.width, finger.translation.height) > 8
-                guard let dragStart, isDragging || isFar, !home.isSearching else { return }
-                isDragging = true
-                home.dragged(from: dragStart, by: finger.translation)
-            }
-            .onEnded { finger in
-                if isDragging { home.letGo(at: finger.velocity) } else { tapped(at: finger.location) }
-                dragStart = nil
-                isDragging = false
-            }
-    }
-
+    /// Your dot, or beside the search.
     private func tapped(at finger: CGPoint) {
         guard !home.isSearching else { return withAnimation(.settle(0.46)) { home.search(false) } }
         guard let camera = home.map.camera, let you = you(camera) else { return }

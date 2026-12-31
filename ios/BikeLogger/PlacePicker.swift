@@ -17,12 +17,6 @@ struct PlacePicker: View {
     let home: HomeModel
     @State private var map = MovingMap()
     @State private var street: String?
-    @State private var dragStart: HomeCamera?
-    /// How far the finger had moved by then, such as during a pinch.
-    @State private var movedBefore = CGSize.zero
-    /// Goes back by itself, also when a call takes the fingers away.
-    @GestureState private var isTouching = false
-    @State private var isPinching = false
     @State private var isNaming = false
     @State private var name = ""
     @Environment(\.colorScheme) private var colorScheme
@@ -92,52 +86,26 @@ struct PlacePicker: View {
         }
         .clipped()
         .contentShape(.rect)
-        .gesture(drag.simultaneously(with: pinch).updating($isTouching) { _, isTouching, _ in isTouching = true })
-        .onChange(of: isTouching) {
-            guard !isTouching else { return }
-            dragStart = nil
-            isPinching = false
-        }
+        .modifier(MapTouches(map: map, dragged: dragged, pinched: pinched, letGo: letGo))
         .ignoresSafeArea(edges: .top)
         .onChange(of: colorScheme, initial: true) { map.use(isDark: colorScheme == .dark) }
         .accessibilityElement()
         .accessibilityLabel(street.map { "A map with a pin by \($0)" } ?? "A map with a pin")
     }
 
-    private var drag: some Gesture {
-        DragGesture()
-            .onChanged { finger in
-                guard !isPinching else { return }
-                if dragStart == nil { (dragStart, movedBefore) = (map.camera, finger.translation) }
-                if let dragStart {
-                    map.jump(to: dragStart.dragged(
-                        x: finger.translation.width - movedBefore.width, y: finger.translation.height - movedBefore.height
-                    ))
-                }
-                readStreet()
-            }
-            .onEnded { finger in
-                if !isPinching { map.coast(x: finger.velocity.width, y: finger.velocity.height) }
-                dragStart = nil
-                readStreet()
-            }
+    private func dragged(from camera: HomeCamera, by way: CGSize) {
+        map.jump(to: camera.dragged(x: way.width, y: way.height))
+        readStreet()
     }
 
     /// Around the pin.
-    private var pinch: some Gesture {
-        MagnifyGesture()
-            .onChanged { fingers in
-                let start = isPinching ? dragStart : map.camera
-                isPinching = true
-                dragStart = start
-                guard var camera = start else { return }
-                camera.scale = min(max(camera.scale * fingers.magnification, Self.scales.lowerBound), Self.scales.upperBound)
-                map.jump(to: camera)
-            }
-            .onEnded { _ in
-                isPinching = false
-                dragStart = nil
-            }
+    private func pinched(from camera: HomeCamera, by factor: Double, around _: CGPoint) {
+        map.jump(to: camera.zoomed(by: factor, around: Self.spot, within: Self.scales))
+    }
+
+    private func letGo(at speed: CGSize) {
+        map.coast(x: speed.width, y: speed.height)
+        readStreet()
     }
 
     private func open() {

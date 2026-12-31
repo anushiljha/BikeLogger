@@ -34,6 +34,26 @@ struct HomeCameraTests {
         #expect(isClose(after, .init(x: before.x + 30, y: before.y - 70)))
     }
 
+    @Test("A pinched map stays under the fingers", arguments: [0.0, 37, 200, -80])
+    func pinching(heading: Double) {
+        let camera = camera(heading: heading), fingers = HomeCamera.Point(x: 90, y: 610)
+        let after = camera.zoomed(by: 2, around: fingers, within: 0.03...1.5)
+        #expect(after.scale == 1)
+        #expect(after.spot == camera.spot)
+        #expect(isClose(after.point(camera.place(at: fingers)), fingers))
+        // Around your dot, only the scale changes.
+        #expect(isClose(camera.zoomed(by: 0.4, around: camera.spot, within: 0.03...1.5).middle, here))
+    }
+
+    @Test func aPinchStopsAtTheEnds() {
+        let around = HomeCamera.Point(x: 90, y: 610), scales = 0.03...1.5
+        #expect(camera().zoomed(by: 100, around: around, within: scales).scale == 1.5)
+        #expect(camera().zoomed(by: 0.001, around: around, within: scales).scale == 0.03)
+        // All your roads can need a map that is farther away than that.
+        #expect(camera(scale: 0.01).zoomed(by: 0.9, around: around, within: scales).scale == 0.01)
+        #expect(camera(scale: 0.01).zoomed(by: 2, around: around, within: scales).scale == 0.02)
+    }
+
     @Test func aMoveStartsAndEndsWhereItShould() {
         let far = HomeCamera(middle: MapPoint(x: 5000, y: 100), spot: .init(x: 200, y: 440), scale: 0.1, heading: 90)
         let move = CameraMove(from: camera(), to: far, start: 100, length: 0.6)
