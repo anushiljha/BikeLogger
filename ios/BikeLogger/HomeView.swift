@@ -6,6 +6,7 @@ import SwiftUI
 struct HomeView: View {
     let recorder: RideRecorder
     let rides: [PastRide]
+    let newRoads: [PastRide.ID: NewRoads]
     /// Where the Start ride sign is on the screen. The splash screen folds into it.
     @Binding var startSign: CGRect
 
@@ -14,7 +15,7 @@ struct HomeView: View {
             // Every second, because iOS doesn't tell SwiftUI when location is allowed. The map
             // stays out of it, so that it's drawn only when there's a new ride.
             TimelineView(.periodic(from: .now, by: 1)) { _ in words }
-            RoadsMap(rides: rides).padding(.horizontal, -24)
+            RoadsMap(rides: rides, newRoads: newRoads).padding(.horizontal, -24)
             TimelineView(.periodic(from: .now, by: 1)) { _ in startButton }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -31,7 +32,8 @@ struct HomeView: View {
             } else if !recorder.canUseLocation {
                 lines("Location is off", "A ride can't be recorded without it. Allow it for BikeLogger in the iPhone's Settings app.")
             } else {
-                lines("Ready", thisWeek)
+                lines("Ready", milesThisWeek)
+                if newMeters > 0 { NewRoadsLine(meters: newMeters) }
             }
             if let problem = recorder.problem {
                 Text(problem).font(.reading).foregroundStyle(Color(.warn))
@@ -45,11 +47,14 @@ struct HomeView: View {
         Text(line).font(.reading).foregroundStyle(Color(.inkSoft))
     }
 
-    private var thisWeek: String {
-        let rides = rides.filter { $0.isThisWeek && $0.track.isRealRide }
-        guard !rides.isEmpty else { return "No rides yet this week" }
-        return "\(milesText(rides.reduce(0) { $0 + $1.track.meters })) miles this week"
+    private var thisWeek: [PastRide] { rides.filter { $0.isThisWeek && $0.track.isRealRide } }
+
+    private var milesThisWeek: String {
+        guard !thisWeek.isEmpty else { return "No rides yet this week" }
+        return "\(milesText(thisWeek.reduce(0) { $0 + $1.track.meters })) miles this week"
     }
+
+    private var newMeters: Double { thisWeek.reduce(0) { $0 + (newRoads[$1.id]?.meters ?? 0) } }
 
     private var startButton: some View {
         // A new ride can't be saved until the copy is finished.
@@ -58,14 +63,17 @@ struct HomeView: View {
             HStack {
                 Text("Start ride")
                 Spacer()
-                RiderArrow().frame(width: 22, height: 23)
+                RiderArrow().frame(width: 22, height: 23).foregroundStyle(.white)
             }
             .font(.sign)
             .foregroundStyle(Color(.page))
             .padding(.leading, 28)
             .padding(.trailing, DirectionSign.arrowMargin)
             .frame(minHeight: 72)
-            .background { DirectionSignPlate() }
+            .background {
+                DirectionSignPlate()
+                PaintedTip()
+            }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { startSign = $0 }
         }
         .buttonStyle(.plain)
@@ -83,11 +91,24 @@ struct DirectionSignPlate: View {
     }
 }
 
+/// The end of the sign with the arrow, in petrol.
+private struct PaintedTip: View {
+    var body: some View {
+        ZStack {
+            DirectionSign().fill(Color(.plate))
+            DirectionSign().stroke(.white.opacity(0.55), lineWidth: 2).padding(6)
+        }
+        .mask(alignment: .trailing) { Rectangle().frame(width: DirectionSign.tip) }
+    }
+}
+
 /// Its shape.
 nonisolated struct DirectionSign: Shape {
     static let radius = 12.0
+    /// How much of the Start ride sign is petrol.
+    static let tip = 92.0
     /// From the tip of the sign to the tip of its arrow.
-    static let arrowMargin = 48.0
+    static let arrowMargin = 40.0
 
     /// Clockwise from the top left, with the tip third.
     static func corners(in rect: CGRect) -> [CGPoint] {

@@ -15,7 +15,7 @@ when you stop, and sends it to your own PC over a private network. If you forget
 ride ends by itself after 3 minutes without riding. During a ride, the app and the Lock Screen
 show the speed, the miles and the streets around you, turned so that you always ride up. After
 one, you see where it went, with any missing part dotted, and can name it. Home has every road
-you've ridden. Next come tests on real rides.
+you've ridden, and roads that were new to you are painted. Next come tests on real rides.
 
 ## Layout
 

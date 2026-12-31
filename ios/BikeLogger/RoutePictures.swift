@@ -2,10 +2,12 @@ import Persistence
 import RideCore
 import SwiftUI
 
-/// Every road you've ridden, darker the more often, with your last ride on top.
+/// Every road you've ridden, darker the more often, with your last ride on top. This week's new
+/// ones are painted.
 struct RoadsMap: View {
     /// Newest first.
     let rides: [PastRide]
+    let newRoads: [PastRide.ID: NewRoads]
 
     var body: some View {
         // A recording made to try something out isn't a ride to look back at.
@@ -15,6 +17,9 @@ struct RoadsMap: View {
             let grid = MapGrid(around: start)
             let places = rides.flatMap { $0.track.route.map(grid.point) }
             guard let fit = MapFit(places, width: size.width, height: size.height, margin: 26) else { return }
+            for ride in rides where ride.isThisWeek {
+                context.paint(newRoads[ride.id], on: grid, fit, width: 15)
+            }
             for ride in rides.dropFirst() {
                 context.stroke(ride.track.split(at: ride.coverage.gaps).ridden, on: grid, fit, Color(.ink).opacity(0.24), width: 5)
             }
@@ -23,7 +28,7 @@ struct RoadsMap: View {
         }
         .accessibilityElement()
         .accessibilityLabel(
-            rides.isEmpty ? "No roads ridden yet" : "Every road you have ridden. The more often, the darker, with your last ride on top."
+            rides.isEmpty ? "No roads ridden yet" : "Every road you have ridden. The more often, the darker, with your last ride on top. This week's new roads are painted."
         )
     }
 }
@@ -31,6 +36,7 @@ struct RoadsMap: View {
 /// A whole ride on the streets around it, north up. What wasn't recorded is dotted.
 struct RoutePicture: View {
     let ride: PastRide
+    let newRoads: NewRoads?
     /// Nil until it has been read, or if your PC hasn't sent the map.
     @State private var around: Around?
 
@@ -46,6 +52,9 @@ struct RoutePicture: View {
             let grid = around?.grid ?? MapGrid(around: start)
             guard let fit = MapFit(track.route.map(grid.point), width: size.width, height: size.height, margin: 36) else { return }
             if let around { drawStreets(around, near: track.route, fit, size: size, in: context) }
+            // An edge in the color of the page keeps the streets off the paint.
+            context.paint(newRoads, on: grid, fit, Color(.page), width: 23)
+            context.paint(newRoads, on: grid, fit, width: 17)
             context.stroke(ridden, on: grid, fit, Color(.ink), width: 6)
             for stretch in missing {
                 context.dots(for: stretch, on: grid, fit, width: 6)
@@ -99,19 +108,38 @@ struct RoutePicture: View {
 /// The shape of a ride, for the list.
 struct RouteThumbnail: View {
     let ride: PastRide
+    let newRoads: NewRoads?
 
     var body: some View {
         let track = ride.track, (ridden, missing) = track.split(at: ride.coverage.gaps)
         Canvas { context, size in
             guard track.isRealRide, let start = track.route.first else { return }
             let grid = MapGrid(around: start)
-            guard let fit = MapFit(track.route.map(grid.point), width: size.width, height: size.height, margin: 5) else { return }
+            guard let fit = MapFit(track.route.map(grid.point), width: size.width, height: size.height, margin: 6) else { return }
+            context.paint(newRoads, on: grid, fit, width: 11)
             context.stroke(ridden, on: grid, fit, Color(.ink), width: 4)
             for stretch in missing {
                 context.dots(for: stretch, on: grid, fit, width: 4)
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// What the paint on the maps means, with a piece of it.
+struct NewRoadsLine: View {
+    let meters: Double
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Color(.paint)
+                Color(.ink).frame(height: 5)
+            }
+            .frame(width: 30, height: 14)
+            Text("\(milesText(meters)) miles on new roads").font(.reading).foregroundStyle(Color(.inkSoft))
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -134,6 +162,15 @@ private nonisolated extension CGPoint {
 }
 
 private extension GraphicsContext {
+    /// Paint on the road, with the square ends that has.
+    func paint(_ roads: NewRoads?, on grid: MapGrid, _ fit: MapFit, _ color: Color = Color(.paint), width: Double) {
+        var path = Path()
+        for stretch in roads?.stretches ?? [] {
+            path.addLines(fit.line(stretch.map(grid.point), apart: 4).map(CGPoint.init))
+        }
+        stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineJoin: .round))
+    }
+
     func stroke(_ lines: [[MapPoint]], _ fit: MapFit, _ color: Color, width: Double, dash: [CGFloat] = []) {
         var path = Path()
         for line in lines { path.addLines(fit.line(line).map(CGPoint.init)) }
