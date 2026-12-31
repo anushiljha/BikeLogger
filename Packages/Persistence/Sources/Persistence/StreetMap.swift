@@ -4,6 +4,10 @@ import RideCore
 
 /// The map file, read a few squares at a time, so it takes almost no memory.
 public final class StreetMap {
+    /// How far away a street can be and still name the place you're at, since a ride can start in
+    /// the middle of a large parking lot.
+    static let nameReach = 200.0
+
     public let grid: MapGrid
     private let file: DatabaseQueue
     /// The squares around you, so the file is only read when you reach a new one.
@@ -32,6 +36,16 @@ public final class StreetMap {
         try squares(Array(Set(route.flatMap { MapGrid.squares(within: meters, of: $0) })))
     }
 
+    /// The name of the street or path you're on, or of the nearest one. Nil if none is near, or
+    /// if the map is from before the names.
+    public func streetName(near here: MapPoint) throws -> String? {
+        let line = try squares(within: Self.nameReach, of: here).namedLine(near: here, within: Self.nameReach)
+        guard let id = line?.name else { return nil }
+        return try file.read { db in
+            try String.fetchOne(db, sql: "SELECT name FROM street_name WHERE id = ?", arguments: [id])
+        }
+    }
+
     private func squares(_ ids: [Int]) throws -> [MapSquare] {
         loaded = loaded.filter { ids.contains($0.key) }
         for id in ids where loaded[id] == nil {
@@ -43,7 +57,7 @@ public final class StreetMap {
                 (row?[column] as Data?).map { [UInt8]($0) } ?? []
             }
             loaded[id] = MapSquare(
-                id: id, lines: bytes("lines"), signs: bytes("signs"),
+                id: id, lines: bytes("lines"), names: bytes("names"), signs: bytes("signs"),
                 buildings: bytes("buildings"), water: bytes("water"), parks: bytes("parks")
             )
         }

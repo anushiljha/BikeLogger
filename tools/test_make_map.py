@@ -84,6 +84,13 @@ class Town:
             signs += [(kind, heading, place(x, y)) for kind, heading, x, y in struct.iter_unpack("<BBHH", sign_bytes)]
         return dict(lines), signs
 
+    def names(self) -> dict[tuple[int, int], list[str | None]]:
+        """The name of each line in each square, in the order of its lines."""
+        with closing(sqlite3.connect(self.target)) as database:
+            names = dict(database.execute("SELECT id, name FROM street_name"))
+            rows = database.execute("SELECT id, names FROM square").fetchall()
+        return {divmod(number, 1000)[::-1]: [names.get(id) for id, in struct.iter_unpack("<H", data)] for number, data in rows}
+
     def shapes(self, name: str) -> dict[tuple[int, int], list[list[tuple[float, float]]]]:
         """The outlines in each square that has any, in meters from the corner of the map."""
         found = defaultdict(list)
@@ -142,6 +149,24 @@ def test_a_long_straight_road_is_in_every_square_it_passes(town: Town) -> None:
     assert sorted(lines) == [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0)]
     assert lines[1, 0] == [(WIDE, [(500, 250), (1000, 250)])]
     assert lines[4, 0] == [(WIDE, [(2000, 250), (2100, 250)])]
+
+
+def test_every_piece_of_a_street_has_its_name(town: Town) -> None:
+    town.way(town.node(100, 300), town.node(200, 300), highway="service")
+    town.way(town.node(100, 250), town.node(1100, 250), highway="secondary", name="Mill Avenue")
+    town.way(town.node(100, 200), town.node(200, 200), highway="cycleway", name="École Trail")
+    town.make()
+    assert town.names() == {(0, 0): [None, "Mill Avenue", "École Trail"], (1, 0): ["Mill Avenue"], (2, 0): ["Mill Avenue"]}
+    assert {square: len(lines) for square, lines in town.read()[0].items()} == {(0, 0): 3, (1, 0): 1, (2, 0): 1}
+
+
+def test_a_name_is_stored_once(town: Town) -> None:
+    for y in (100, 200):
+        town.way(town.node(100, y), town.node(200, y), highway="residential", name="Oak Street")
+    town.way(town.node(100, 300), town.node(200, 300), highway="service", service="driveway", name="Not Drawn")
+    town.make()
+    with closing(sqlite3.connect(town.target)) as database:
+        assert database.execute("SELECT id, name FROM street_name").fetchall() == [(1, "Oak Street")]
 
 
 def test_a_slanted_road_has_no_holes(town: Town) -> None:
@@ -290,7 +315,8 @@ def test_an_island_runs_the_other_way_than_its_lake(town: Town) -> None:
 
 def test_the_same_streets_make_the_same_file(town: Town) -> None:
     """The phone downloads the map again only when its bytes change."""
-    town.way(town.node(100, 100), town.node(2100, 900), highway="residential")
+    for y, name in ((100, "Oak Street"), (200, "Elm Street"), (300, "Ash Street")):
+        town.way(town.node(100, y), town.node(2100, y + 800), highway="residential", name=name)
     town.outline(*box(300, 300, 20, 20), building="yes")
     town.outline(*box(400, 300, 900, 700), natural="water")
     town.make()
