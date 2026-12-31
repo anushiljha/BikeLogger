@@ -7,7 +7,7 @@ Get the state's file from https://download.geofabrik.de. Taking the whole state 
 site never learns which part of it you ride in. The area is in degrees. Keep the map out of
 the repo, because it's centered on where you live. It needs `pip install osmium`.
 
-The map holds streets, service roads and paths, with stop signs, traffic lights and
+The map holds streets, service roads and paths with their names, stop signs, traffic lights and
 crossings, and the outlines of buildings, water and parks. Sidewalks are left out, because they
 would draw nearly every street three times, and so are parking aisles, driveways, drive-throughs
 and sheds.
@@ -15,12 +15,14 @@ and sheds.
 It's one SQLite file. The area is cut into squares of 500 m, so the app can read only the
 ones around you:
 
-    map      one row: how to turn degrees into meters from the southwest corner
-             x = (lon - west) * x_per_degree, y = (lat - south) * y_per_degree
-    square   id = 1000 * floor(y / 500) + floor(x / 500)
-             lines: for each line, its width (1 byte), how many points (2), the points
-             signs: for each sign, its kind (1 byte), its heading (1), its point
-             buildings, water, parks: for each outline, how many points (2 bytes), the points
+    map          one row: how to turn degrees into meters from the southwest corner
+                 x = (lon - west) * x_per_degree, y = (lat - south) * y_per_degree
+    street_name  each name once, with its id
+    square       id = 1000 * floor(y / 500) + floor(x / 500)
+                 lines: for each line, its width (1 byte), how many points (2), the points
+                 names: for each of those lines, the id of its name (2 bytes), or 0 for none
+                 signs: for each sign, its kind (1 byte), its heading (1), its point
+                 buildings, water, parks: for each outline, how many points (2 bytes), the points
 
 A point is x and y inside its square, in quarter meters, 2 bytes each, low byte first. A
 heading is in steps of 2 degrees clockwise from north, or 255 for none. For a stop sign it's
@@ -74,7 +76,8 @@ CROSSINGS_APART = 15
 
 # In square meters. A smaller building is a shed, and smaller water a garden pond.
 SMALLEST = 30
-COLUMNS = ("lines", "signs", "buildings", "water", "parks")
+SHAPES = ("buildings", "water", "parks")
+COLUMNS = ("lines", "names", "signs", *SHAPES)
 
 Point = tuple[float, float]
 
@@ -130,8 +133,8 @@ def shape_column(tags: osmium.osm.TagList) -> str | None:
     return None
 
 
-def read(source: Path, area: Area) -> tuple[list[tuple[int, list[Point]]], list[Sign], dict[str, list[list[Point]]]]:
-    """The lines that are drawn, with their widths, the signs on them, and the outlines for each column."""
+def read(source: Path, area: Area) -> tuple[list[tuple[int, str, list[Point]]], list[Sign], dict[str, list[list[Point]]]]:
+    """The lines that are drawn, with their widths and names, the signs on them, and the outlines for each column."""
     lines = []
     signs = {}
     shapes = defaultdict(list)
@@ -155,7 +158,7 @@ def read(source: Path, area: Area) -> tuple[list[tuple[int, list[Point]]], list[
         points = [area.point(node.location) for node in nodes]
         if width is None or len(points) < 2 or not any(map(area.holds, points)):
             continue
-        lines.append((width, points))
+        lines.append((width, tags.get("name", ""), points))
         for index, node in enumerate(nodes):
             sign = signs.get(node.ref)
             # A crossing is also on the path that crosses, but its stripes follow the road.
@@ -261,17 +264,21 @@ def packed(point: Point, square: tuple[int, int], layout: str = "<HH") -> bytes:
 
 
 def write(
-    target: Path, area: Area, lines: list[tuple[int, list[Point]]], signs: list[Sign], shapes: dict[str, list[list[Point]]]
+    target: Path, area: Area, lines: list[tuple[int, str, list[Point]]], signs: list[Sign], shapes: dict[str, list[list[Point]]]
 ) -> None:
     """Writes the map beside `target` first, so the PC never sends half of one."""
     def is_kept(square: tuple[int, int]) -> bool:
         return area.holds(((square[0] + 0.5) * SQUARE, (square[1] + 0.5) * SQUARE))
 
+    # In order, so the same streets make the same file.
+    names = sorted({name for _, name, _ in lines if name})
+    ids = {name: number for number, name in enumerate(names, 1)}
     squares = defaultdict(lambda: dict.fromkeys(COLUMNS, b""))
-    for width, line in lines:
+    for width, name, line in lines:
         for square, points in cut(line):
             if is_kept(square):
                 squares[square]["lines"] += struct.pack("<BH", width, len(points)) + b"".join(packed(p, square) for p in points)
+                squares[square]["names"] += struct.pack("<H", ids.get(name, 0))
     for sign in signs:
         square = square_of(sign.point)
         if square in squares:
@@ -288,10 +295,12 @@ def write(
     draft.unlink(missing_ok=True)
     with closing(sqlite3.connect(draft)) as database:
         database.execute("CREATE TABLE map (south REAL, west REAL, x_per_degree REAL, y_per_degree REAL)")
+        database.execute("CREATE TABLE street_name (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
         database.execute(f"CREATE TABLE square (id INTEGER PRIMARY KEY, {', '.join(f'{name} BLOB NOT NULL' for name in COLUMNS)})")
         database.execute("INSERT INTO map VALUES (?, ?, ?, ?)", [area.south, area.west, area.x_per_degree, area.y_per_degree])
+        database.executemany("INSERT INTO street_name VALUES (?, ?)", enumerate(names, 1))
         database.executemany(
-            "INSERT INTO square VALUES (?, ?, ?, ?, ?, ?)",
+            f"INSERT INTO square VALUES (?{', ?' * len(COLUMNS)})",
             [(1000 * row + column, *squares[column, row].values()) for column, row in sorted(squares, key=lambda square: square[::-1])],
         )
         database.commit()
@@ -313,8 +322,8 @@ def main(argv: list[str]) -> int:
     write(args.target, area, lines, signs, shapes)
     stops, lights, crossings = (sum(sign.kind == kind for sign in signs) for kind in (STOP, LIGHT, CROSSING))
     print(f"{args.target}: {args.target.stat().st_size / 1e6:.2f} MB")
-    print(f"{len(lines):,} streets and paths, {stops:,} stop signs, {lights:,} lights, {crossings:,} crossings")
-    print(", ".join(f"{name}: {len(shapes[name]):,}" for name in COLUMNS[2:]))
+    print(f"{len(lines):,} streets and paths, {sum(bool(name) for _, name, _ in lines):,} of them named, {stops:,} stop signs, {lights:,} lights, {crossings:,} crossings")
+    print(", ".join(f"{name}: {len(shapes[name]):,}" for name in SHAPES))
     return 0
 
 

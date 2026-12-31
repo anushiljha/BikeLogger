@@ -56,6 +56,8 @@ public struct MapSquare: Sendable {
     public struct Line: Equatable, Sendable {
         /// False for a path or a service road, which is drawn narrower.
         public let isStreet: Bool
+        /// Which of the map's names it has.
+        public let name: Int?
         public let points: [MapPoint]
     }
 
@@ -89,7 +91,7 @@ public struct MapSquare: Sendable {
 
     /// Stops at anything that doesn't fit, since a broken map mustn't end a ride.
     public init(
-        id: Int, lines lineBytes: [UInt8], signs signBytes: [UInt8],
+        id: Int, lines lineBytes: [UInt8], names nameBytes: [UInt8] = [], signs signBytes: [UInt8],
         buildings: [UInt8] = [], water: [UInt8] = [], parks: [UInt8] = []
     ) {
         let west = Double(id % 1000) * MapGrid.squareSize, south = Double(id / 1000) * MapGrid.squareSize
@@ -121,8 +123,11 @@ public struct MapSquare: Sendable {
         while next + 3 <= lineBytes.count {
             let first = next + 3, end = first + 4 * number(lineBytes, at: next + 1)
             guard end <= lineBytes.count else { break }
+            let nameIndex = 2 * lines.count
+            let name = nameIndex + 2 <= nameBytes.count ? number(nameBytes, at: nameIndex) : 0
             lines.append(Line(
                 isStreet: lineBytes[next] == 1,
+                name: name == 0 ? nil : name,
                 points: stride(from: first, to: end, by: 4).map { point(lineBytes, at: $0) }
             ))
             next = end

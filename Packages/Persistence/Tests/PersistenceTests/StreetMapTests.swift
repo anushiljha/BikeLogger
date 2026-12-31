@@ -8,7 +8,7 @@ struct StreetMapTests {
     private let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).sqlite")
 
     /// Laid out the way `tools/make_map.py` does it, with one street in square 1001.
-    private func makeMap(columns: String = "", values: String = "") throws -> StreetMap {
+    private func makeMap(columns: String = "", values: String = "", also: String = "") throws -> StreetMap {
         let file = try DatabaseQueue(path: url.path)
         try file.write { db in
             try db.execute(sql: """
@@ -16,6 +16,7 @@ struct StreetMapTests {
                 CREATE TABLE square (id INTEGER PRIMARY KEY, lines BLOB NOT NULL, signs BLOB NOT NULL\(columns));
                 INSERT INTO map VALUES (10, 20, 100000, 111320);
                 INSERT INTO square VALUES (1001, x'010200' || x'0400080020000C00', x'01FF10001400'\(values));
+                \(also)
                 """)
         }
         try file.close()
@@ -31,8 +32,9 @@ struct StreetMapTests {
         let square = try #require(try map.squares(within: 150, of: here).first)
         #expect(square.lines.first?.points == [MapPoint(x: 501, y: 502), MapPoint(x: 508, y: 503)])
         #expect(square.signs.first?.point == MapPoint(x: 504, y: 505))
-        // This map is from before the buildings, the water and the parks.
+        // This map is from before the buildings, the water, the parks and the names.
         #expect(square.buildings.isEmpty && square.water.isEmpty && square.parks.isEmpty)
+        #expect(try map.streetName(near: MapPoint(x: 508, y: 503)) == nil)
         // A route through the square finds it once.
         let route = [here, MapPoint(x: 760, y: 750), MapPoint(x: 5250, y: 5250)]
         #expect(try map.squares(within: 150, of: route).flatMap(\.lines).count == 1)
@@ -51,6 +53,18 @@ struct StreetMapTests {
         #expect(square.buildings == [[MapPoint(x: 501, y: 502), MapPoint(x: 508, y: 503), MapPoint(x: 498, y: 504)]])
         #expect(square.water == [[MapPoint(x: 501, y: 502)]])
         #expect(square.parks.isEmpty)
+    }
+
+    @Test func theNearestStreetHasItsName() throws {
+        defer { try? FileManager.default.removeItem(at: url) }
+        let map = try makeMap(columns: ", names BLOB NOT NULL", values: ", x'0201'", also: """
+            CREATE TABLE street_name (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+            INSERT INTO street_name VALUES (1, 'Elm Street'), (258, 'Oak Street');
+            """)
+        #expect(try map.streetName(near: MapPoint(x: 508, y: 600)) == "Oak Street")
+        // In the next square, but still near.
+        #expect(try map.streetName(near: MapPoint(x: 400, y: 503)) == "Oak Street")
+        #expect(try map.streetName(near: MapPoint(x: 508, y: 750)) == nil)
     }
 
     @Test func noMapIsAnError() {

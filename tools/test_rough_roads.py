@@ -26,7 +26,7 @@ WAVE = math.sqrt(0.5)
 def town(tmp_path: Path) -> Path:
     """Two streets on the equator, where a degree is as long both ways. They cross at (400, 100)."""
     path = tmp_path / "map.sqlite"
-    streets = [(WIDE, [(100, 100), (900, 100)]), (WIDE, [(400, 0), (400, 400)])]
+    streets = [(WIDE, "Oak Street", [(100, 100), (900, 100)]), (WIDE, "", [(400, 0), (400, 400)])]
     write(path, Area(0, 0, 0.03, 0.03), streets, [], {"water": [[(0, 200), (100, 200), (100, 300)]]})
     return path
 
