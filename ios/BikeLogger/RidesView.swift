@@ -32,9 +32,11 @@ struct RidesView: View {
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 0, leading: 24, bottom: 0, trailing: 24))
+                // In line with the title.
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             }
             .listStyle(.plain)
+            .environment(\.defaultMinListRowHeight, 0)
             .overlay {
                 if rides.isEmpty && problem == nil {
                     Text("No rides yet").font(.reading).foregroundStyle(Color(.inkSoft))

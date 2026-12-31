@@ -51,7 +51,7 @@ struct RoutePicture: View {
                 context.dots(for: stretch, on: grid, fit, width: 6)
             }
             for stretch in missing {
-                context.label(for: stretch, on: grid, fit)
+                context.label(for: stretch, on: grid, fit, in: size)
             }
             context.ring(at: fit.point(grid.point(start)))
             context.dot(at: fit.point(grid.point(end)))
@@ -150,7 +150,7 @@ private extension GraphicsContext {
     }
 
     /// How long nothing was recorded, above the dots or beside them.
-    func label(for stretch: RideTrack.Missing, on grid: MapGrid, _ fit: MapFit) {
+    func label(for stretch: RideTrack.Missing, on grid: MapGrid, _ fit: MapFit, in box: CGSize) {
         let from = CGPoint(fit.point(grid.point(stretch.from))), to = CGPoint(fit.point(grid.point(stretch.to)))
         let length = max(hypot(to.x - from.x, to.y - from.y), 0.001)
         // At a right angle to the dots, on the side that's higher on the screen.
@@ -161,7 +161,12 @@ private extension GraphicsContext {
         }
         let size = text(Color(.warn)).measure(in: CGSize(width: 200, height: 100))
         let away = 10 + abs(side.dx) * size.width / 2 + abs(side.dy) * size.height / 2
-        let spot = CGPoint(x: (from.x + to.x) / 2 + side.dx * away, y: (from.y + to.y) / 2 + side.dy * away)
+        func spot(_ away: Double) -> CGPoint {
+            CGPoint(x: (from.x + to.x) / 2 + side.dx * away, y: (from.y + to.y) / 2 + side.dy * away)
+        }
+        // On the other side if it would be cut off at the edge of the screen.
+        let isInside = CGRect(origin: .zero, size: box).insetBy(dx: size.width / 2 + 4, dy: size.height / 2).contains(spot(away))
+        let spot = spot(isInside ? away : -away)
         // An edge in the color of the page keeps it readable on the streets.
         let edge = text(Color(.page))
         for step in 0..<12 {
