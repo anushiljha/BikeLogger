@@ -33,5 +33,8 @@ struct MapFitTests {
         #expect((50...70).contains(line.count))
         #expect(line.first == fit.point(places[0]))
         #expect(line.last == fit.point(places[1000]))
+        // Farther apart for a wide line, whose end would be crooked otherwise.
+        let wide = fit.line(places, apart: 30)
+        #expect(wide == [0, 300, 600, 1000].map { fit.point(places[$0]) })
     }
 }

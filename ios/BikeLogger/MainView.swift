@@ -9,8 +9,8 @@ struct MainView: View {
     let recorder: RideRecorder
     let sender: RideSender
     @State private var rides: [PastRide] = []
-    /// How far this week's rides went on new roads.
-    @State private var newMeters = 0.0
+    /// Of every ride but the shortest.
+    @State private var newRoads: [PastRide.ID: NewRoads] = [:]
     @State private var problem: String?
     @State private var splash = SplashScreen.Stage.playing
     @State private var startSign = CGRect.zero
@@ -22,14 +22,14 @@ struct MainView: View {
             if recorder.ride != nil {
                 RideView(recorder: recorder)
             } else if let ride = recorder.finished {
-                RideSummary(ride: ride) { try rename(ride, $0) } done: { recorder.summaryClosed() }
+                RideSummary(ride: ride, newRoads: newRoads[ride.id]) { try rename(ride, $0) } done: { recorder.summaryClosed() }
             } else {
                 TabView {
                     Tab("Home", systemImage: "house") {
-                        HomeView(recorder: recorder, rides: rides, startSign: $startSign)
+                        HomeView(recorder: recorder, rides: rides, newRoads: newRoads, startSign: $startSign)
                     }
                     Tab("Rides", systemImage: "bicycle") {
-                        RidesView(rides: rides, newMeters: newMeters, problem: problem) { try rename($0, $1) }
+                        RidesView(rides: rides, newRoads: newRoads, problem: problem) { try rename($0, $1) }
                     }
                     Tab("Settings", systemImage: "gearshape") {
                         SettingsView(recorder: recorder, sender: sender, appearance: $appearance)
@@ -44,7 +44,7 @@ struct MainView: View {
             }
         }
         .statusBarHidden(splash == .playing && recorder.ride == nil)
-        // Color is kept for when something is wrong.
+        // Orange is for when something is wrong, and petrol for new roads.
         .tint(.primary)
         .shareSheet(for: recorder.exportedFile) { recorder.shareSheetClosed() }
         .onChange(of: appearance) { appearance.apply() }
@@ -74,7 +74,7 @@ struct MainView: View {
             do {
                 rides = try await store.pastRides(known: rides)
                 problem = nil
-                newMeters = await Self.newMetersThisWeek(rides)
+                newRoads = await Self.findNewRoads(in: rides)
             } catch {
                 problem = "Couldn't read your rides. \(error.localizedDescription)"
             }
@@ -82,10 +82,15 @@ struct MainView: View {
     }
 
     @concurrent
-    private nonisolated static func newMetersThisWeek(_ rides: [PastRide]) async -> Double {
+    private nonisolated static func findNewRoads(in rides: [PastRide]) async -> [PastRide.ID: NewRoads] {
         let rides = Array(rides.filter(\.track.isRealRide).reversed())
-        let first = rides.firstIndex(where: \.isThisWeek) ?? rides.count
-        return metersOnNewRoads(rides.map(\.track.route), from: first)
+        let newRoads = NewRoads.find(in: rides.map { $0.track.split(at: $0.coverage.gaps).ridden })
+        return Dictionary(uniqueKeysWithValues: zip(rides, newRoads).map { ride, roads in
+            var roads = roads
+            // A ride's miles leave out GPS wandering at a stop, so the new ones could be more.
+            roads.meters = min(roads.meters, ride.track.meters)
+            return (ride.id, roads)
+        })
     }
 
     /// The new name goes to your PC right away, since the ride itself is there already.

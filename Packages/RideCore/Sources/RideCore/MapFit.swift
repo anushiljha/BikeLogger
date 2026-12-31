@@ -25,13 +25,15 @@ public struct MapFit: Sendable {
     }
 
     /// A line without the places that are too close to the one before to be seen, since a ride
-    /// has thousands. The last one always stays.
-    public func line(_ places: [MapPoint]) -> [Point] {
+    /// has thousands. The last one always stays, in place of one too close to it.
+    public func line(_ places: [MapPoint], apart: Double = 1.5) -> [Point] {
         var line: [Point] = []
         for (index, place) in places.enumerated() {
             let point = point(place)
-            let isFar = line.last.map { hypot(point.x - $0.x, point.y - $0.y) >= 1.5 } ?? true
-            if isFar || index == places.count - 1 { line.append(point) }
+            let isFar = line.last.map { hypot(point.x - $0.x, point.y - $0.y) >= apart } ?? true
+            guard isFar || index == places.count - 1 else { continue }
+            if !isFar, line.count > 1 { line.removeLast() }
+            line.append(point)
         }
         return line
     }

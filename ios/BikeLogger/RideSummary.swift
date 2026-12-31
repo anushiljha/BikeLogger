@@ -5,6 +5,7 @@ import SwiftUI
 /// One ride: whether anything is missing, where it went, and its numbers.
 struct RideSummary: View {
     let ride: PastRide
+    let newRoads: NewRoads?
     let rename: (String) throws -> Void
     /// Only right after a ride. A past one has the back button.
     let done: (() -> Void)?
@@ -13,8 +14,9 @@ struct RideSummary: View {
     @State private var isNaming = false
     @State private var problem: String?
 
-    init(ride: PastRide, rename: @escaping (String) throws -> Void, done: (() -> Void)? = nil) {
+    init(ride: PastRide, newRoads: NewRoads?, rename: @escaping (String) throws -> Void, done: (() -> Void)? = nil) {
         self.ride = ride
+        self.newRoads = newRoads
         self.rename = rename
         self.done = done
         _name = State(initialValue: ride.name ?? "")
@@ -23,7 +25,8 @@ struct RideSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             words
-            RoutePicture(ride: ride).padding(.horizontal, -24)
+            RoutePicture(ride: ride, newRoads: newRoads).padding(.horizontal, -24)
+            if let newRoads, newRoads.meters > 0 { NewRoadsLine(meters: newRoads.meters) }
             numbers
             HStack(spacing: 12) {
                 nameSign
@@ -99,27 +102,30 @@ struct RideSummary: View {
 
     // MARK: Signs
 
-    /// A street-name plate. It has the name once there is one.
+    /// A street-name plate. Once it has a name, it's petrol.
     private var nameSign: some View {
-        Button {
+        let isNamed = !name.isEmpty
+        return Button {
             typedName = name
             isNaming = true
         } label: {
-            Text(name.isEmpty ? "Name this route" : name)
+            Text(isNamed ? name : "Name this route")
                 .font(.custom("FunnelSans-Bold", fixedSize: 18))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
+                .foregroundStyle(isNamed ? Color.white : Color(.ink))
                 .padding(.horizontal, 18)
                 .frame(minWidth: 176, minHeight: 72)
                 .background {
-                    RoundedRectangle(cornerRadius: 10).fill(Color(.card))
-                    RoundedRectangle(cornerRadius: 10).strokeBorder(Color(.ink), lineWidth: 3)
-                    RoundedRectangle(cornerRadius: 5).inset(by: 7).strokeBorder(Color(.ink).opacity(0.4), lineWidth: 1.5)
+                    RoundedRectangle(cornerRadius: 10).fill(isNamed ? Color(.plate) : Color(.card))
+                    if !isNamed { RoundedRectangle(cornerRadius: 10).strokeBorder(Color(.ink), lineWidth: 3) }
+                    RoundedRectangle(cornerRadius: 5).inset(by: 7)
+                        .strokeBorder(isNamed ? Color.white.opacity(0.5) : Color(.ink).opacity(0.4), lineWidth: 1.5)
                 }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(name.isEmpty ? "Name this route" : "\(name). Change the name")
+        .accessibilityLabel(isNamed ? "\(name). Change the name" : "Name this route")
     }
 
     private func save(_ new: String) {

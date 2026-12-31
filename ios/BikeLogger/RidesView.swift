@@ -5,8 +5,7 @@ import SwiftUI
 /// Every ride on this phone, newest first.
 struct RidesView: View {
     let rides: [PastRide]
-    /// How far this week's rides went on roads you had never ridden.
-    let newMeters: Double
+    let newRoads: [PastRide.ID: NewRoads]
     let problem: String?
     let rename: (PastRide, String) throws -> Void
 
@@ -22,7 +21,7 @@ struct RidesView: View {
                     }
                     ForEach(rides) { ride in
                         NavigationLink {
-                            RideSummary(ride: ride) { try rename(ride, $0) }
+                            RideSummary(ride: ride, newRoads: newRoads[ride.id]) { try rename(ride, $0) }
                                 .navigationTitle(Text(ride.startDate, format: .dateTime.weekday().month().day().hour().minute()))
                                 .navigationBarTitleDisplayMode(.inline)
                         } label: {
@@ -51,12 +50,12 @@ struct RidesView: View {
     private var thisWeek: String {
         let count = rides.count { $0.isThisWeek && $0.track.isRealRide }
         guard count > 0 else { return "No rides yet this week" }
-        return "\(count) this week, \(milesText(newMeters)) miles on new roads"
+        return "\(count) this week"
     }
 
     private func row(for ride: PastRide) -> some View {
         HStack(spacing: 18) {
-            RouteThumbnail(ride: ride).frame(width: 56, height: 56)
+            RouteThumbnail(ride: ride, newRoads: newRoads[ride.id]).frame(width: 56, height: 56)
             VStack(alignment: .leading, spacing: 0) {
                 Text(ride.title).font(.strong).foregroundStyle(Color(.ink))
                 line(for: ride).font(.reading).foregroundStyle(Color(.inkSoft)).monospacedDigit()

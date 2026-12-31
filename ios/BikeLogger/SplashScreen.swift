@@ -108,7 +108,12 @@ struct SplashFilm {
         screen.opacity = 1 - part(of: fold.upperBound - 0.11...fold.upperBound, at: time)
 
         let ink = part(of: 0.45...0.95, at: folded)
-        screen.fill(ground(folded: folded, sign: sign, size: size), with: .color(Color(.petrol).mix(with: .primary, by: ink)))
+        let ground = ground(folded: folded, sign: sign, size: size)
+        screen.fill(ground, with: .color(Color(.petrol).mix(with: .primary, by: ink)))
+        // The end of the sign that the arrow lands on stays petrol.
+        var tip = screen
+        tip.clip(to: Path(CGRect(origin: CGPoint(x: between(0, sign.maxX - DirectionSign.tip, folded), y: 0), size: size)))
+        tip.fill(ground, with: .color(Color(.petrol).mix(with: Color(.plate), by: ink)))
 
         var middle = screen
         middle.translateBy(x: size.width / 2, y: size.height / 2)
@@ -127,10 +132,8 @@ struct SplashFilm {
         let path = RiderArrow.icon.applying(
             CGAffineTransform(translationX: arrow.spot.x, y: arrow.spot.y).rotated(by: arrow.turn).scaledBy(x: arrow.scale, y: arrow.scale)
         )
-        // Quicker than the sign, or in dark mode they'd be the same gray for a moment.
-        let color = Self.white.mix(with: Color(.page), by: part(of: 0.4...0.6, at: ink))
-        middle.fill(path, with: .color(color))
-        middle.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 6 * arrow.scale, lineJoin: .round))
+        middle.fill(path, with: .color(Self.white))
+        middle.stroke(path, with: .color(Self.white), style: StrokeStyle(lineWidth: 6 * arrow.scale, lineJoin: .round))
     }
 
     /// The whole screen at first, and the sign at the end.

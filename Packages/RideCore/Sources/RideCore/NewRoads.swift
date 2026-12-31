@@ -1,29 +1,57 @@
 import Foundation
 
-/// How many meters went over roads you had never ridden. The rides go in oldest first, and
-/// only those from `first` on are counted; the ones before just say where you had been.
-public func metersOnNewRoads(_ rides: [[Place]], from first: Int) -> Double {
-    guard let start = rides.lazy.compactMap(\.first).first else { return 0 }
-    let grid = MapGrid(around: start)
-    var ridden = Ridden()
-    var meters = 0.0
-    for (index, ride) in rides.enumerated() {
-        let places = ride.map(grid.point)
-        // The road just behind you doesn't count as ridden yet, or no road would ever be new.
-        // It does once you're 100 m on, so riding back the same way adds nothing.
+/// The roads of one ride that you had never ridden before.
+public struct NewRoads: Equatable, Sendable {
+    /// In meters. New for less than this is GPS putting you off to the side, and old for less
+    /// is a road you only crossed.
+    static let shortest = 100.0
+
+    public private(set) var stretches: [[Place]] = []
+    public var meters = 0.0
+
+    public init() {}
+
+    /// The new roads of each ride. The rides go in oldest first, each in the pieces that were
+    /// recorded, since nobody knows where you rode in between.
+    public static func find(in rides: [[[Place]]]) -> [NewRoads] {
+        guard let start = rides.joined().lazy.compactMap(\.first).first else { return rides.map { _ in NewRoads() } }
+        let grid = MapGrid(around: start)
+        var ridden = Ridden()
+        return rides.map { pieces in
+            var new = NewRoads()
+            for piece in pieces { new.add(piece, on: grid, &ridden) }
+            return new
+        }
+    }
+
+    private mutating func add(_ piece: [Place], on grid: MapGrid, _ ridden: inout Ridden) {
+        let places = piece.map(grid.point)
         var along = [0.0], behind = 0
-        for (last, place) in zip(places, places.dropFirst()) {
-            let step = hypot(place.x - last.x, place.y - last.y)
-            along.append(along[along.count - 1] + step)
-            while along[behind] < along[along.count - 1] - 100 {
+        var found: [ClosedRange<Int>] = []
+        for index in places.indices.dropFirst() {
+            let last = places[index - 1], place = places[index]
+            along.append(along[index - 1] + hypot(place.x - last.x, place.y - last.y))
+            // The road just behind you doesn't count as ridden yet, or no road would ever be new.
+            // It does once you're 100 m on, so riding back the same way adds nothing.
+            while along[behind] < along[index] - 100 {
                 ridden.add(places[behind])
                 behind += 1
             }
-            if index >= first, !ridden.isNear(place) { meters += step }
+            guard !ridden.isNear(place) else { continue }
+            if let before = found.last, along[index - 1] - along[before.upperBound] < Self.shortest {
+                found[found.count - 1] = before.lowerBound...index
+            } else {
+                found.append(index - 1...index)
+            }
         }
         places[behind...].forEach { ridden.add($0) }
+        for stretch in found {
+            let length = along[stretch.upperBound] - along[stretch.lowerBound]
+            guard length >= Self.shortest else { continue }
+            stretches.append(Array(piece[stretch]))
+            meters += length
+        }
     }
-    return meters
 }
 
 /// Where you've been, in squares of 20 m. A place counts as ridden if you've been in its
