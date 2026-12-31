@@ -149,7 +149,7 @@ struct HomeMap: View {
         var context = context
         context.opacity = min(1, opacity)
         let letters = street.name.map(String.init), spots = street.line.letters(
-            widths: letters.map { StreetFont.width($0) / camera.scale }, gap: 24 / camera.scale, isFlipped: home.isNameFlipped
+            widths: letters.map { StreetFont.width($0) / camera.scale }, gap: 38 / camera.scale, isFlipped: home.isNameFlipped
         )
         // First all of the edges, so that none covers the letter before.
         for isEdge in [true, false] {
@@ -204,7 +204,9 @@ struct LooseArrow: View {
                 if home.pull != nil, let here = home.here, let grid = home.map.grid {
                     context.dots(from: CGPoint(camera.point(grid.point(here))), to: point)
                 }
-                context.drawArrow(at: point, turn: arrow.turn, size: arrow.size, edge: 6)
+                // On its sign it's white, like the one that belongs there.
+                let isOnSign = home.signFrame.contains(point) && !home.isLeaving
+                context.drawArrow(at: point, turn: arrow.turn, size: arrow.size, edge: isOnSign ? 0 : 6, color: isOnSign ? .white : Color(.ink))
             }
         }
         .allowsHitTesting(false)
@@ -241,13 +243,13 @@ private extension GraphicsContext {
     }
 
     /// The app's arrow around its middle, with an edge in the color of the page. `turn` is clockwise from up.
-    func drawArrow(at point: CGPoint, turn: Double, size: Double, edge: Double) {
+    func drawArrow(at point: CGPoint, turn: Double, size: Double, edge: Double, color: Color = Color(.ink)) {
         let length = RideArrow.length * size
         let shape = RiderArrow().path(in: CGRect(x: -length / 2, y: -length / 2, width: length, height: length))
         var context = self
         context.translateBy(x: point.x, y: point.y)
         context.rotate(by: .degrees(turn - 90))
-        context.stroke(shape, with: .color(Color(.page)), style: StrokeStyle(lineWidth: edge, lineJoin: .round))
-        context.fill(shape, with: .color(Color(.ink)))
+        if edge > 0 { context.stroke(shape, with: .color(Color(.page)), style: StrokeStyle(lineWidth: edge, lineJoin: .round)) }
+        context.fill(shape, with: .color(color))
     }
 }

@@ -31,7 +31,7 @@ struct HomeSearch: View {
     }
 
     private var field: some View {
-        TextField("Where to?", text: $search.text)
+        TextField("Where to?", text: $search.text, prompt: Text("Where to?").foregroundStyle(Color(.inkSoft)))
             .font(.strong)
             .foregroundStyle(Color(.ink))
             .tint(Color(.wayThere))

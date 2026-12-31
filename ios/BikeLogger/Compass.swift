@@ -8,6 +8,7 @@ final class Compass: NSObject, CLLocationManagerDelegate {
     /// The way the top of the phone points, in degrees clockwise from north. Nil until iOS trusts the compass.
     private(set) var heading: Double?
     var changed: (() -> Void)?
+    private var isOn = false
     private let location = CLLocationManager()
 
     override init() {
@@ -20,6 +21,7 @@ final class Compass: NSObject, CLLocationManagerDelegate {
     }
 
     func start() {
+        isOn = true
         // What iOS remembers, so the map is there right away.
         place = location.location.map { Place($0.coordinate) } ?? place
         // True north needs a place too.
@@ -29,8 +31,14 @@ final class Compass: NSObject, CLLocationManagerDelegate {
     }
 
     func stop() {
+        isOn = false
         location.stopUpdatingLocation()
         location.stopUpdatingHeading()
+    }
+
+    /// Location can be allowed while Home is already showing.
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if isOn { start() }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {

@@ -3,12 +3,13 @@ import SwiftUI
 
 /// The sign that starts a ride: petrol, with a thin line inside its edge, like a street-name sign.
 struct StartSign: View {
-    static let width = 286.0, height = 68.0, radius = 14.0
+    /// As wide as the tab bar under it.
+    static let width = 274.0, height = 68.0, radius = 14.0
     /// Next to its own size on Home's map.
     static let arrowSize = 1.35
 
     /// The middle of the arrow, from the left end of the sign.
-    static func arrow(hasPlace: Bool) -> Double { hasPlace ? 40 : 78 }
+    static func arrow(hasPlace: Bool) -> Double { hasPlace ? 40 : 72 }
 
     /// Where the ride goes. Nil for a ride without directions.
     var place: (name: String, miles: String)?
@@ -39,7 +40,7 @@ struct StartSign: View {
             } else {
                 Text("Start ride")
                     .font(.custom("FunnelDisplay-ExtraBold", fixedSize: 25))
-                    .padding(.leading, 108)
+                    .padding(.leading, 102)
                     .transition(.opacity)
             }
         }

@@ -9,6 +9,8 @@ struct HomeView: View {
     let guide: RideGuide
     let rides: [PastRide]
     @State private var path: [Destination] = []
+    /// Not while another tab or the routes are in front of it.
+    @State private var isVisible = false
     @State private var isPressed = false
     @State private var isPulling = false
     @Environment(\.scenePhase) private var scenePhase
@@ -31,10 +33,12 @@ struct HomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .toolbar(home.isLeaving ? .hidden : .automatic, for: .tabBar)
             .navigationDestination(for: Destination.self) { RoutesView(destination: $0, recorder: recorder, guide: guide) }
-            .onAppear { home.show(scenePhase == .active) }
-            .onDisappear { home.show(false) }
-            .onChange(of: scenePhase) { home.show(scenePhase == .active && path.isEmpty) }
+            .onAppear { isVisible = true }
+            .onDisappear { isVisible = false }
         }
+        .onChange(of: isVisible && scenePhase == .active, initial: true) { _, shows in home.show(shows) }
+        // The whole tab goes away when a ride starts.
+        .onDisappear { home.show(false) }
         .onChange(of: reduceMotion, initial: true) { home.reduceMotion = reduceMotion }
     }
 
