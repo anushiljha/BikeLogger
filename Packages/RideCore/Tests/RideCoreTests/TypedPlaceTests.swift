@@ -22,5 +22,6 @@ struct TypedPlaceTests {
         #expect(TypedPlace("1st Street").withoutNumber == nil)
         #expect(TypedPlace("Oak 12").withoutNumber == nil)
         #expect(TypedPlace("").withoutNumber == nil)
+        #expect(TypedPlace("12 Oak").hasNumber && TypedPlace("Oak 12").hasNumber && !TypedPlace("Oak").hasNumber)
     }
 }

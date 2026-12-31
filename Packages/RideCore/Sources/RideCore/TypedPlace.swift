@@ -44,6 +44,9 @@ public struct TypedPlace: Equatable, Sendable {
         self.beginnings = beginnings
     }
 
+    /// Without a number you mean the street, not every house on it.
+    public var hasNumber: Bool { beginnings.contains { $0[0].first?.isNumber == true } }
+
     /// The map lacks most house numbers, so then its street is a start.
     public var withoutNumber: TypedPlace? {
         guard beginnings.count > 1, beginnings[0][0].allSatisfy(\.isNumber) else { return nil }

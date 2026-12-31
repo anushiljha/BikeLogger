@@ -81,8 +81,9 @@ public final class StreetMap {
         func fits(_ column: String) -> String {
             typed.beginnings.map { "(" + $0.map { "\(column) LIKE '% \($0)%'" }.joined(separator: " OR ") + ")" }.joined(separator: " AND ")
         }
+        let kinds = typed.hasNumber ? "" : " AND kind <> \(FoundPlace.Kind.address.rawValue)"
         let rows = try file.read { db in
-            try Row.fetchAll(db, sql: "SELECT *, \(fits("words")) AS is_name FROM place WHERE \(fits("(words || more)"))")
+            try Row.fetchAll(db, sql: "SELECT *, \(fits("words")) AS is_name FROM place WHERE \(fits("(words || more)"))\(kinds)")
         }
         let found = rows.compactMap { row -> (place: FoundPlace, isName: Bool, meters: Double)? in
             guard let kind = FoundPlace.Kind(rawValue: row["kind"]) else { return nil }
