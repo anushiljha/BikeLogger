@@ -62,8 +62,8 @@ can't go is tried again the next time you open the app.
 **Export all rides** makes one file with every ride and opens the share sheet, for when the
 PC can't be reached.
 
-On the phone, the rides take 2 GB at most, about 130 hours. After that, the oldest ones lose their
-motion there, once the PC has them. The PC then has the only copy, so back it up.
+Past 2 GB, about 130 hours of riding, the oldest rides lose their motion on the phone, but only
+the ones the PC has. The PC then has the only copy, so back it up.
 
 ## Making the map
 
