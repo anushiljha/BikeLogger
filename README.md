@@ -14,9 +14,10 @@ Early building. The app records a ride, sounds an alert if recording stops, sums
 when you stop, and sends it to your own PC over a private network. If you forget to stop, the
 ride ends by itself after 3 minutes without riding. During a ride, the app and the Lock Screen
 show the speed, the miles and the streets around you, turned so that you always ride up. After
-one, you see where it went, with any missing part dotted, and can name it. Home has every road
-you've ridden, and roads that were new to you are painted. If you want, a ride follows one of
-Apple Maps' bike routes to a place. Next come tests on real rides.
+one, you see where it went, with any missing part dotted, and can name it. Home shows the streets
+around you, turned the way you face, with every road you've ridden, and roads that were new to you
+painted. If you want, a ride follows one of Apple Maps' bike routes to a place: search for it, or pull
+the arrow out of the Start sign and drop it on the map. Next come tests on real rides.
 
 ## Layout
 

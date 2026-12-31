@@ -18,6 +18,7 @@ struct RidesView: View {
                     }
                     if !rides.isEmpty {
                         Text(thisWeek).font(.reading).foregroundStyle(Color(.inkSoft))
+                        if newMeters > 0 { NewRoadsLine(meters: newMeters).padding(.top, 4) }
                     }
                     ForEach(rides) { ride in
                         NavigationLink {
@@ -53,6 +54,10 @@ struct RidesView: View {
         return "\(count) this week"
     }
 
+    private var newMeters: Double {
+        rides.filter { $0.isThisWeek && $0.track.isRealRide }.reduce(0) { $0 + (newRoads[$1.id]?.meters ?? 0) }
+    }
+
     private func row(for ride: PastRide) -> some View {
         HStack(spacing: 18) {
             RouteThumbnail(ride: ride, newRoads: newRoads[ride.id]).frame(width: 56, height: 56)
@@ -76,7 +81,16 @@ struct RidesView: View {
 nonisolated extension PastRide {
     var startDate: Date { Date(timeIntervalSince1970: Double(coverage.start) / 1000) }
 
-    var isThisWeek: Bool { Calendar.current.isDate(startDate, equalTo: .now, toGranularity: .weekOfYear) }
+    var isThisWeek: Bool { weeksAgo == 0 }
+
+    /// Weeks as in a calendar, so on their first day last week is only a day ago.
+    var weeksAgo: Int {
+        let calendar = Calendar.current
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: startDate)?.start,
+              let thisWeek = calendar.dateInterval(of: .weekOfYear, for: .now)?.start
+        else { return 0 }
+        return calendar.dateComponents([.weekOfYear], from: week, to: thisWeek).weekOfYear ?? 0
+    }
 
     /// Its name, or else "Tuesday evening". Past a week, that could be any Tuesday, so it's
     /// "December 23, evening".

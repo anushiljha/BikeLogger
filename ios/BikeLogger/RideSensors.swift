@@ -32,8 +32,6 @@ final class RideSensors: NSObject, CLLocationManagerDelegate {
 
     var locationPermission: CLAuthorizationStatus { location.authorizationStatus }
 
-    var lastKnownPlace: CLLocationCoordinate2D? { location.location?.coordinate }
-
     func askForLocation() {
         location.requestWhenInUseAuthorization()
     }

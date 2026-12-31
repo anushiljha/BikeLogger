@@ -2,37 +2,6 @@ import Persistence
 import RideCore
 import SwiftUI
 
-/// Every road you've ridden, darker the more often, with your last ride on top. This week's new
-/// ones are painted.
-struct RoadsMap: View {
-    /// Newest first.
-    let rides: [PastRide]
-    let newRoads: [PastRide.ID: NewRoads]
-
-    var body: some View {
-        // A recording made to try something out isn't a ride to look back at.
-        let rides = rides.filter(\.track.isRealRide)
-        Canvas { context, size in
-            guard let last = rides.first, let start = last.track.route.first else { return }
-            let grid = MapGrid(around: start)
-            let places = rides.flatMap { $0.track.route.map(grid.point) }
-            guard let fit = MapFit(places, width: size.width, height: size.height, margin: 26) else { return }
-            for ride in rides where ride.isThisWeek {
-                context.paint(newRoads[ride.id], on: grid, fit, width: 15)
-            }
-            for ride in rides.dropFirst() {
-                context.stroke(ride.track.split(at: ride.coverage.gaps).ridden, on: grid, fit, Color(.ink).opacity(0.24), width: 5)
-            }
-            context.stroke(last.track.split(at: last.coverage.gaps).ridden, on: grid, fit, Color(.ink), width: 5.5)
-            if let end = last.track.route.last { context.dot(at: fit.point(grid.point(end))) }
-        }
-        .accessibilityElement()
-        .accessibilityLabel(
-            rides.isEmpty ? "No roads ridden yet" : "Every road you have ridden. The more often, the darker, with your last ride on top. This week's new roads are painted."
-        )
-    }
-}
-
 /// A whole ride on the streets around it, north up. What wasn't recorded is dotted.
 struct RoutePicture: View {
     let ride: PastRide
@@ -152,12 +121,6 @@ nonisolated struct SmallRoute: Shape {
         let places = route.map(MapGrid(around: first).point)
         guard let fit = MapFit(places, width: rect.width, height: rect.height) else { return Path() }
         return Path { $0.addLines(fit.line(places).map(CGPoint.init)) }.offsetBy(dx: rect.minX, dy: rect.minY)
-    }
-}
-
-private nonisolated extension CGPoint {
-    init(_ point: MapFit.Point) {
-        self.init(x: point.x, y: point.y)
     }
 }
 

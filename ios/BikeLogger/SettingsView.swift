@@ -1,13 +1,15 @@
 import SwiftUI
 import UIKit
 
-/// How the app looks, what goes to your PC, and the rides on this phone.
+/// How the app looks, the places you keep, what goes to your PC, and the rides on this phone.
 struct SettingsView: View {
     let recorder: RideRecorder
     let sender: RideSender
+    let home: HomeModel
     @Binding var appearance: Appearance
     /// About 1,300 hours of riding.
     private static let manyOnPC = 20_000_000_000
+    @State private var picking: PlacePicker.Kind?
     @State private var askingForAddress = false
     @State private var typedAddress = ""
     @State private var alertCanSound: Bool?
@@ -24,6 +26,7 @@ struct SettingsView: View {
                     .pickerStyle(.segmented)
                 }
                 .listRowBackground(Color(.card))
+                yourPlaces.listRowBackground(Color(.card))
                 yourPC.listRowBackground(Color(.card))
                 thisPhone.listRowBackground(Color(.card))
             }
@@ -31,6 +34,7 @@ struct SettingsView: View {
             .background(Color(.page))
             .navigationTitle("Settings")
         }
+        .fullScreenCover(item: $picking) { PlacePicker(kind: $0, home: home) }
         .alert("Your PC's address", isPresented: $askingForAddress) {
             TextField("https://pc.example.ts.net/rides/", text: $typedAddress)
                 .keyboardType(.URL)
@@ -43,6 +47,26 @@ struct SettingsView: View {
         }
         // Asked again when you come back from the iPhone's Settings.
         .task(id: scenePhase) { alertCanSound = await RecordingAlert.canSound() }
+    }
+
+    private var yourPlaces: some View {
+        Section {
+            Button { picking = .home } label: { opens("Home", home.places.home == nil ? "Not set" : "Set") }
+                .swipeActions {
+                    if home.places.home != nil { Button("Delete", role: .destructive) { home.places.home = nil } }
+                }
+            ForEach(home.places.others) { place in
+                Button { picking = .other(place) } label: { opens(place.name, "") }
+            }
+            .onDelete { home.places.others.remove(atOffsets: $0) }
+            if home.places.others.count < KeptPlaces.mostOthers {
+                Button("Add a place", systemImage: "plus") { picking = .new }
+            }
+        } header: {
+            Text("Your places")
+        } footer: {
+            Text("Pull the arrow out of Start ride, and they're on the map. They stay on this phone.")
+        }
     }
 
     private var yourPC: some View {

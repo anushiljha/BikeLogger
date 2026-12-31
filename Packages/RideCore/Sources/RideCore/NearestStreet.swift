@@ -16,7 +16,12 @@ extension Sequence<MapSquare> {
 
 /// From a point to the closest place between `a` and `b`.
 private func distance(from here: MapPoint, to a: MapPoint, _ b: MapPoint) -> Double {
+    let part = closest(to: here, from: a, to: b)
+    return hypot(a.x + (b.x - a.x) * part - here.x, a.y + (b.y - a.y) * part - here.y)
+}
+
+/// How much of the way from `a` to `b` is closest to a point, from 0 to 1.
+func closest(to here: MapPoint, from a: MapPoint, to b: MapPoint) -> Double {
     let x = b.x - a.x, y = b.y - a.y, squared = x * x + y * y
-    let part = squared == 0 ? 0 : min(max(((here.x - a.x) * x + (here.y - a.y) * y) / squared, 0), 1)
-    return hypot(a.x + x * part - here.x, a.y + y * part - here.y)
+    return squared == 0 ? 0 : min(max(((here.x - a.x) * x + (here.y - a.y) * y) / squared, 0), 1)
 }

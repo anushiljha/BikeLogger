@@ -157,6 +157,37 @@ struct RideSummary: View {
     }
 }
 
+/// A road sign that points right, without its words.
+private struct DirectionSignPlate: View {
+    var body: some View {
+        ZStack {
+            DirectionSign().fill(.primary)
+            DirectionSign().stroke(Color(.page).opacity(0.55), lineWidth: 2).padding(6)
+        }
+    }
+}
+
+/// Its shape.
+private nonisolated struct DirectionSign: Shape {
+    func path(in rect: CGRect) -> Path {
+        let shoulder = rect.maxX - rect.height * 0.47
+        let corners = [
+            CGPoint(x: rect.minX, y: rect.minY),
+            CGPoint(x: shoulder, y: rect.minY),
+            CGPoint(x: rect.maxX, y: rect.midY),
+            CGPoint(x: shoulder, y: rect.maxY),
+            CGPoint(x: rect.minX, y: rect.maxY),
+        ]
+        return Path { path in
+            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            for (index, corner) in corners.enumerated() {
+                path.addArc(tangent1End: corner, tangent2End: corners[(index + 1) % corners.count], radius: 12)
+            }
+            path.closeSubpath()
+        }
+    }
+}
+
 /// "8.7 seconds", "81 seconds" or "5 minutes, 12 seconds".
 func lengthText(_ milliseconds: Int, width: Duration.UnitsFormatStyle.UnitWidth = .wide) -> String {
     let length = Duration.milliseconds(milliseconds)

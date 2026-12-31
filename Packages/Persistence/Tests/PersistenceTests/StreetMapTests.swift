@@ -53,6 +53,12 @@ struct StreetMapTests {
         #expect(square.buildings == [[MapPoint(x: 501, y: 502), MapPoint(x: 508, y: 503), MapPoint(x: 498, y: 504)]])
         #expect(square.water == [[MapPoint(x: 501, y: 502)]])
         #expect(square.parks.isEmpty)
+
+        // A picture of a large area has them too, but from far away it's quicker without the buildings.
+        let area = try map.area(within: 600, of: MapPoint(x: 750, y: 750), hasBuildings: false)
+        #expect(area.count == 9)
+        #expect(area.flatMap(\.lines).count == 1 && area.flatMap(\.water).count == 1 && area.allSatisfy(\.buildings.isEmpty))
+        #expect(try map.area(within: 100, of: MapPoint(x: 750, y: 750), hasBuildings: true).first?.buildings.count == 1)
     }
 
     @Test func theNearestStreetHasItsName() throws {
@@ -65,6 +71,13 @@ struct StreetMapTests {
         // In the next square, but still near.
         #expect(try map.streetName(near: MapPoint(x: 400, y: 503)) == "Oak Street")
         #expect(try map.streetName(near: MapPoint(x: 508, y: 750)) == nil)
+
+        // With its line, for writing the name along it.
+        let street = try #require(try map.street(near: MapPoint(x: 501, y: 520)))
+        #expect(street.name == "Oak Street")
+        let letter = street.street.letters(widths: [1], gap: 2, isFlipped: false).first
+        #expect(letter.map { $0.point.x > 501 && $0.point.x < 508 } == true)
+        #expect(try map.street(near: MapPoint(x: 508, y: 750)) == nil)
     }
 
     @Test func noMapIsAnError() {

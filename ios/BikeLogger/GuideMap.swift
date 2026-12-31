@@ -22,7 +22,7 @@ struct GuideMap: View {
                 MapPolyline(coordinates: follower.directions.rest(from: follower.meters).map { CLLocationCoordinate2D($0) })
                     .stroke(Color(.wayThere), style: .way(9))
             }
-            if let place = guide.place { DestinationPin(place: place) }
+            if let place = guide.place { DestinationPin(name: guide.name, place: place) }
             if isWholeRoute, let here = recorder.track.here {
                 Annotation("You", coordinate: CLLocationCoordinate2D(here)) {
                     you.rotationEffect(.degrees(recorder.track.heading ?? 0))
