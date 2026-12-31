@@ -2,12 +2,13 @@ import Persistence
 import RideCore
 import SwiftUI
 
-/// Three tabs. A ride takes the whole screen instead, so no tab is tapped by accident, and
+/// Three tabs, and a search for directions. A ride takes the whole screen instead, so no tab is tapped by accident, and
 /// so does its summary when it ends.
 struct MainView: View {
     let store: RideStore
     let recorder: RideRecorder
     let sender: RideSender
+    @State private var guide = RideGuide()
     @State private var rides: [PastRide] = []
     /// Of every ride but the shortest.
     @State private var newRoads: [PastRide.ID: NewRoads] = [:]
@@ -20,7 +21,7 @@ struct MainView: View {
     var body: some View {
         ZStack {
             if recorder.ride != nil {
-                RideView(recorder: recorder)
+                RideView(recorder: recorder, guide: guide)
             } else if let ride = recorder.finished {
                 RideSummary(ride: ride, newRoads: newRoads[ride.id]) { try rename(ride, $0) } done: { recorder.summaryClosed() }
             } else {
@@ -33,6 +34,9 @@ struct MainView: View {
                     }
                     Tab("Settings", systemImage: "gearshape") {
                         SettingsView(recorder: recorder, sender: sender, appearance: $appearance)
+                    }
+                    Tab("Where to?", systemImage: "magnifyingglass", role: .search) {
+                        WhereToView(recorder: recorder, guide: guide)
                     }
                 }
             }
@@ -63,6 +67,7 @@ struct MainView: View {
         }
         .onChange(of: recorder.ride) {
             splash = .over
+            if recorder.ride == nil { guide.end() }
             readRides()
         }
         // Sending can end with old motion making room.

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>To record where you ride and how fast, also while the phone is locked.</string>
+	<string>To record where you ride and how fast, also while the phone is locked, and to find bike routes from where you are.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>To record air pressure, which shows the hills on your ride.</string>
 	<key>NSSupportsLiveActivities</key>

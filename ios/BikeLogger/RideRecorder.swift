@@ -1,3 +1,4 @@
+import CoreLocation
 import Observation
 import Persistence
 import RideCore
@@ -73,6 +74,12 @@ final class RideRecorder {
     }
 
     var canUseLocation: Bool { sensors.locationPermission == .authorizedWhenInUse }
+
+    /// A new ride can't be saved until the copy is finished.
+    var canStart: Bool { canUseLocation && !isExporting && !isFull }
+
+    /// What iOS remembers, without turning GPS on.
+    var lastKnownPlace: CLLocationCoordinate2D? { sensors.lastKnownPlace }
 
     /// So many rides are waiting to go to your PC that a new one can't start.
     var isFull: Bool { size > StorageLimit.unsent }
