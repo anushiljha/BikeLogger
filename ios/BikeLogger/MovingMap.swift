@@ -23,6 +23,8 @@ final class MovingMap {
     private var rides: [RideLines] = []
     private var colors = MapColors(isDark: false)
     private var version = 0
+    /// Pictures from before this one are of a map that is gone.
+    private var firstVersion = 0
     private var fileDate: Date?
     private var movesUntil = 0.0
     private var resting: Task<Void, Never>?
@@ -109,9 +111,10 @@ final class MovingMap {
         return grid != before
     }
 
-    /// Frees their memory for a ride.
+    /// Starts over, for a new map file, or to free their memory for a ride.
     func forget() {
-        drawing?.cancel()
+        version += 1
+        firstVersion = version
         pictures = []
         move = nil
     }
@@ -135,9 +138,9 @@ final class MovingMap {
     private func draw() {
         guard drawing == nil, missing != nil else { return }
         drawing = Task {
-            while let order = missing, !Task.isCancelled {
+            while let order = missing {
                 let picture = await MapPicture.draw(order, rides: rides, colors: colors)
-                guard !Task.isCancelled else { break }
+                guard order.version >= firstVersion else { continue }
                 withAnimation(pictures.isEmpty ? nil : .easeOut(duration: 0.25)) { pictures.append(picture) }
                 // A long drag asks for many, and each takes 40 MB. The one before is still under the new one.
                 let old = Set(pictures.dropLast(2).filter { old in !orders.contains { old.order.isGood(for: $0) } }.map(\.id))

@@ -57,6 +57,7 @@ final class HomeModel {
     private(set) var pull: Pull?
     private(set) var flight: Flight?
     private(set) var replay: Replay?
+    private var replaying: Task<Void, Never>?
     /// When your dot was tapped.
     private(set) var ringStart: Double?
     /// A ride has started, and Home is on its way out.
@@ -132,7 +133,7 @@ final class HomeModel {
         heading = compass.heading ?? heading
         if isNewPlace { readMap() }
         if isOnYou, stop == .around, !isLeaving {
-            if isNewPlace || map.move == nil { look() } else if let heading { map.turn(to: heading) }
+            if isNewPlace && replay == nil || map.move == nil { look() } else if let heading { map.turn(to: heading) }
         }
         turnSign()
         turnName()
@@ -186,6 +187,7 @@ final class HomeModel {
 
     private func look(over seconds: Double = HomeModel.glide) {
         guard let seen, let spot else { return }
+        replay = nil
         map.standbys = [(.quiet, spot, Self.far), (.roads, spot, Self.near)]
         // Not all the way across the map from where you were last time.
         let isFar = map.camera.map { hypot($0.middle.x - seen.middle.x, $0.middle.y - seen.middle.y) > 30_000 } ?? true
@@ -328,15 +330,21 @@ final class HomeModel {
         return flight.path.pose(at: time, to: flight.isToYou ? ArrowPose(point: you, turn: 0, size: 1.55) : signPose)
     }
 
-    /// The ride is recording by now. The arrow jumps out of the sign and lands on you, and the ride screen
-    /// comes in over it.
-    func leave() {
-        guard !reduceMotion, map.move != nil else { return reset() }
+    /// Starts a ride with `start`, which says whether it did. Then the arrow jumps out of the sign and lands
+    /// on you, and the ride screen comes in over it.
+    func leave(_ start: () -> Bool) {
+        guard !reduceMotion, map.move != nil else {
+            if start() { reset() }
+            return
+        }
         let from = signPose
+        // Before the ride starts, because SwiftUI draws the two changes one after the other, and the ride
+        // screen would flash. Nothing is on screen before both are done, so the recording doesn't wait.
         withAnimation(.settle(0.46)) {
             isLeaving = true
             isSearching = false
         }
+        guard start() else { return reset() }
         target = nil
         stop = .around
         isOnYou = true
@@ -389,14 +397,16 @@ final class HomeModel {
         replay = Replay(start: .infinity, rides: again)
         let look = map.look
         map.show(.streets)
-        Task {
+        // One that was cut short can still be waiting.
+        replaying?.cancel()
+        replaying = Task {
             await map.ready()
             // It can be over by now, if a ride has started.
-            guard replay != nil else { return }
+            guard replay != nil, !Task.isCancelled else { return }
             replay = Replay(start: MovingMap.now, rides: again)
             map.run(for: Replay.length)
             try? await Task.sleep(for: .seconds(Replay.length))
-            guard replay != nil else { return }
+            guard replay != nil, !Task.isCancelled else { return }
             if map.look == .streets { map.show(look) }
             await map.ready()
             replay = nil

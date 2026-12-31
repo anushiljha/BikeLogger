@@ -154,8 +154,10 @@ struct HomeView: View {
             path.append(.target(target))
             return
         }
-        recorder.start()
-        if recorder.ride != nil { home.leave() }
+        home.leave {
+            recorder.start()
+            return recorder.ride != nil
+        }
     }
 
     private var backToMe: some View {
