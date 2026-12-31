@@ -137,7 +137,7 @@ struct LiveMap: View {
     }
 }
 
-/// The streets, the crossings and the way you came, north up around `middle`.
+/// The buildings, the streets, the crossings and the way you came, north up around `middle`.
 private struct StreetPicture: View {
     let around: Surroundings
     let middle: MapPoint
@@ -157,6 +157,15 @@ private struct StreetPicture: View {
                 for line in lines { path.addLines(line.map(spot)) }
                 context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
             }
+            // In one path, so one that is in the map twice isn't drawn twice. They come first,
+            // because the roads are drawn wider than they are.
+            var buildings = Path()
+            for outline in around.buildings {
+                buildings.addLines(outline.map(spot))
+                buildings.closeSubpath()
+            }
+            context.fill(buildings, with: .color(colors.roof))
+            context.stroke(buildings, with: .color(colors.roofEdge), lineWidth: 0.75)
             draw(around.paths, width: 8, color: colors.road)
             draw(around.streets, width: 14, color: colors.road)
             for crossing in around.crossings {

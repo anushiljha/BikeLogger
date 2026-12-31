@@ -36,11 +36,13 @@ public final class StreetMap {
         loaded = loaded.filter { ids.contains($0.key) }
         for id in ids where loaded[id] == nil {
             let row = try file.read { db in
-                try Row.fetchOne(db, sql: "SELECT lines, signs FROM square WHERE id = ?", arguments: [id])
+                try Row.fetchOne(db, sql: "SELECT * FROM square WHERE id = ?", arguments: [id])
             }
+            // A map made before the buildings doesn't have their column.
+            let buildings = row.flatMap { $0["buildings"] as Data? }
             loaded[id] = MapSquare(
                 id: id, lines: row.map { [UInt8]($0["lines"] as Data) } ?? [],
-                signs: row.map { [UInt8]($0["signs"] as Data) } ?? []
+                signs: row.map { [UInt8]($0["signs"] as Data) } ?? [], buildings: buildings.map { [UInt8]($0) } ?? []
             )
         }
         return ids.compactMap { loaded[$0] }

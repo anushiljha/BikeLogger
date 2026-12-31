@@ -78,15 +78,22 @@ public struct MapSquare: Sendable {
 
     public private(set) var lines: [Line] = []
     public private(set) var signs: [Sign] = []
+    /// The outline of each building, without its first point again at the end. One at the edge of
+    /// a square is in both squares.
+    public private(set) var buildings: [[MapPoint]] = []
 
     /// Stops at anything that doesn't fit, since a broken map mustn't end a ride.
-    public init(id: Int, lines lineBytes: [UInt8], signs signBytes: [UInt8]) {
+    public init(id: Int, lines lineBytes: [UInt8], signs signBytes: [UInt8], buildings buildingBytes: [UInt8] = []) {
         let west = Double(id % 1000) * MapGrid.squareSize, south = Double(id / 1000) * MapGrid.squareSize
         func number(_ bytes: [UInt8], at index: Int) -> Int {
             Int(bytes[index]) + 256 * Int(bytes[index + 1])
         }
+        // Below zero for the part of a building that is outside the square.
+        func meters(_ bytes: [UInt8], at index: Int) -> Double {
+            Double(Int16(truncatingIfNeeded: number(bytes, at: index))) / 4
+        }
         func point(_ bytes: [UInt8], at index: Int) -> MapPoint {
-            MapPoint(x: west + Double(number(bytes, at: index)) / 4, y: south + Double(number(bytes, at: index + 2)) / 4)
+            MapPoint(x: west + meters(bytes, at: index), y: south + meters(bytes, at: index + 2))
         }
 
         var next = 0
@@ -105,6 +112,13 @@ public struct MapSquare: Sendable {
             signs.append(Sign(
                 kind: kind, heading: heading == 255 ? nil : Double(heading) * 2, point: point(signBytes, at: index + 2)
             ))
+        }
+        next = 0
+        while next + 2 <= buildingBytes.count {
+            let first = next + 2, end = first + 4 * number(buildingBytes, at: next)
+            guard end <= buildingBytes.count else { break }
+            buildings.append(stride(from: first, to: end, by: 4).map { point(buildingBytes, at: $0) })
+            next = end
         }
     }
 }

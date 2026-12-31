@@ -106,14 +106,15 @@ struct RideView: View {
 
 /// Not recording turns the whole ride screen orange, under white text.
 struct RideColors {
-    let page, road, crossing, ink, inkSoft, stop, stopInk, shield, warn: Color
+    let page, roof, roofEdge, road, crossing, ink, inkSoft, stop, stopInk, shield, warn: Color
 
     static let normal = RideColors(
-        page: Color(.page), road: Color(.road), crossing: Color(.crossing), ink: Color(.ink), inkSoft: Color(.inkSoft),
-        stop: Color(.stop), stopInk: .white, shield: Color(.card), warn: Color(.warn)
+        page: Color(.page), roof: Color(.roof), roofEdge: Color(.roofEdge), road: Color(.road), crossing: Color(.crossing),
+        ink: Color(.ink), inkSoft: Color(.inkSoft), stop: Color(.stop), stopInk: .white, shield: Color(.card), warn: Color(.warn)
     )
     static let alarm = RideColors(
-        page: Color(.alarm), road: Color(.alarm).mix(with: .white, by: 0.22), crossing: Color(.alarm), ink: .white,
+        page: Color(.alarm), roof: Color(.alarm), roofEdge: Color(.alarm).mix(with: .white, by: 0.15),
+        road: Color(.alarm).mix(with: .white, by: 0.22), crossing: Color(.alarm), ink: .white,
         inkSoft: .white, stop: .white, stopInk: Color(.alarm), shield: Color(.alarm), warn: .white
     )
 }

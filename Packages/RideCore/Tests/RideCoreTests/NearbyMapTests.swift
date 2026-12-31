@@ -34,11 +34,19 @@ struct NearbyMapTests {
         #expect(square.signs[1].point == MapPoint(x: 610, y: 710))
     }
 
+    @Test func aBuildingCanReachOutOfItsSquare() {
+        // -8 and -400 quarter meters, the way they are packed.
+        let corner: [UInt8] = [248, 255, 112, 254]
+        let square = MapSquare(id: 1001, lines: [], signs: [], buildings: [3, 0] + bytes((510, 500)) + bytes((510, 520)) + corner)
+        #expect(square.buildings == [[MapPoint(x: 510, y: 500), MapPoint(x: 510, y: 520), MapPoint(x: 498, y: 400)]])
+    }
+
     @Test func aBrokenSquareIsReadUpToTheBreak() {
         let whole: [UInt8] = [1, 2, 0] + bytes((500, 500)) + bytes((600, 600))
-        let square = MapSquare(id: 1001, lines: whole + [1, 200, 0, 4], signs: [0, 255, 1])
+        let square = MapSquare(id: 1001, lines: whole + [1, 200, 0, 4], signs: [0, 255, 1], buildings: Array(whole.dropFirst()) + [9])
         #expect(square.lines.count == 1)
         #expect(square.signs.isEmpty)
+        #expect(square.buildings.count == 1)
     }
 
     @Test func squaresAroundAnEdge() {
