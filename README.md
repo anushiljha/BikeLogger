@@ -64,10 +64,11 @@ PC can't be reached.
 
 ## Making the map
 
-During a ride you see the streets and buildings around you, with the stop signs, traffic
-lights and crossings. They come from [OpenStreetMap](https://www.openstreetmap.org/copyright),
-in one small file you make on your PC. Without it, only the way you came is drawn. Volunteers
-make the map and signs are missing from it, so no sign on the screen doesn't mean no stop.
+During a ride you see the streets, buildings, water and parks around you, with the stop signs,
+traffic lights and crossings. They come from
+[OpenStreetMap](https://www.openstreetmap.org/copyright), in one small file you make on your
+PC. Without it, only the way you came is drawn. Volunteers make the map and signs are missing
+from it, so no sign on the screen doesn't mean no stop.
 
 1. Download your whole state's `.osm.pbf` file from
    [Geofabrik](https://download.geofabrik.de). That way the site never learns which part of

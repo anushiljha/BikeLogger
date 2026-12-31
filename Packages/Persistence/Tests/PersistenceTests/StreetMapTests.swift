@@ -31,8 +31,8 @@ struct StreetMapTests {
         let square = try #require(try map.squares(within: 150, of: here).first)
         #expect(square.lines.first?.points == [MapPoint(x: 501, y: 502), MapPoint(x: 508, y: 503)])
         #expect(square.signs.first?.point == MapPoint(x: 504, y: 505))
-        // This map is from before the buildings.
-        #expect(square.buildings.isEmpty)
+        // This map is from before the buildings, the water and the parks.
+        #expect(square.buildings.isEmpty && square.water.isEmpty && square.parks.isEmpty)
         // A route through the square finds it once.
         let route = [here, MapPoint(x: 760, y: 750), MapPoint(x: 5250, y: 5250)]
         #expect(try map.squares(within: 150, of: route).flatMap(\.lines).count == 1)
@@ -40,13 +40,17 @@ struct StreetMapTests {
         #expect(try map.squares(within: 10, of: MapPoint(x: 5250, y: 5250)).flatMap(\.lines).isEmpty)
     }
 
-    @Test func buildingsAreReadIfTheMapHasThem() throws {
+    @Test func outlinesAreReadIfTheMapHasThem() throws {
         defer { try? FileManager.default.removeItem(at: url) }
         // Three corners, the last one 2 m west of the square.
-        let map = try makeMap(columns: ", buildings BLOB NOT NULL", values: ", x'03000400080020000C00F8FF1000'")
-        #expect(try map.squares(within: 150, of: MapPoint(x: 750, y: 750)).flatMap(\.buildings) == [
-            [MapPoint(x: 501, y: 502), MapPoint(x: 508, y: 503), MapPoint(x: 498, y: 504)],
-        ])
+        let map = try makeMap(
+            columns: ", buildings BLOB NOT NULL, water BLOB NOT NULL, parks BLOB NOT NULL",
+            values: ", x'03000400080020000C00F8FF1000', x'010004000800', x''"
+        )
+        let square = try #require(try map.squares(within: 150, of: MapPoint(x: 750, y: 750)).first)
+        #expect(square.buildings == [[MapPoint(x: 501, y: 502), MapPoint(x: 508, y: 503), MapPoint(x: 498, y: 504)]])
+        #expect(square.water == [[MapPoint(x: 501, y: 502)]])
+        #expect(square.parks.isEmpty)
     }
 
     @Test func noMapIsAnError() {

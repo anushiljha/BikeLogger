@@ -11,8 +11,9 @@ public struct Surroundings: Equatable, Sendable {
     static let signReach = 130.0
 
     public let streets, paths, route: [[MapPoint]]
-    /// Whole, even if only a corner is near. One at the edge of a square of the map can be in here twice.
-    public let buildings: [[MapPoint]]
+    /// Outlines, whole even if only a corner is near. A building at the edge of a square of the map
+    /// can be in here twice, and an island runs the other way around than its water.
+    public let buildings, water, parks: [[MapPoint]]
     public let crossings: [MapSquare.Sign]
     /// The stop signs and traffic lights for someone riding this way.
     public let signs: [MapSquare.Sign]
@@ -26,11 +27,16 @@ public struct Surroundings: Equatable, Sendable {
         streets = near(lines.filter(\.isStreet).map(\.points))
         paths = near(lines.filter { !$0.isStreet }.map(\.points))
         self.route = near([route])
-        buildings = squares.flatMap(\.buildings).filter { outline in
-            let xs = outline.map(\.x), ys = outline.map(\.y)
-            guard let left = xs.min(), let right = xs.max(), let bottom = ys.min(), let top = ys.max() else { return false }
-            return isNear(left, right, here.x) && isNear(bottom, top, here.y)
+        func near(outlines: [[MapPoint]]) -> [[MapPoint]] {
+            outlines.filter { outline in
+                let xs = outline.map(\.x), ys = outline.map(\.y)
+                guard let left = xs.min(), let right = xs.max(), let bottom = ys.min(), let top = ys.max() else { return false }
+                return isNear(left, right, here.x) && isNear(bottom, top, here.y)
+            }
         }
+        buildings = near(outlines: squares.flatMap(\.buildings))
+        water = near(outlines: squares.flatMap(\.water))
+        parks = near(outlines: squares.flatMap(\.parks))
         func isWithin(_ meters: Double, _ sign: MapSquare.Sign) -> Bool {
             hypot(sign.point.x - here.x, sign.point.y - here.y) < meters
         }

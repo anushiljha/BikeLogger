@@ -137,7 +137,7 @@ struct LiveMap: View {
     }
 }
 
-/// The buildings, the streets, the crossings and the way you came, north up around `middle`.
+/// Parks, water, buildings, streets, crossings and the way you came, north up around `middle`.
 private struct StreetPicture: View {
     let around: Surroundings
     let middle: MapPoint
@@ -157,13 +157,20 @@ private struct StreetPicture: View {
                 for line in lines { path.addLines(line.map(spot)) }
                 context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
             }
-            // In one path, so one that is in the map twice isn't drawn twice. They come first,
-            // because the roads are drawn wider than they are.
-            var buildings = Path()
-            for outline in around.buildings {
-                buildings.addLines(outline.map(spot))
-                buildings.closeSubpath()
+            // In one path, so an island stays open, and a building that is in the map twice isn't
+            // drawn twice.
+            func shape(_ outlines: [[MapPoint]]) -> Path {
+                Path { path in
+                    for outline in outlines {
+                        path.addLines(outline.map(spot))
+                        path.closeSubpath()
+                    }
+                }
             }
+            context.fill(shape(around.parks), with: .color(colors.park))
+            context.fill(shape(around.water), with: .color(colors.water))
+            // Under the roads, because those are drawn wider than they are.
+            let buildings = shape(around.buildings)
             context.fill(buildings, with: .color(colors.roof))
             context.stroke(buildings, with: .color(colors.roofEdge), lineWidth: 0.75)
             draw(around.paths, width: 8, color: colors.road)

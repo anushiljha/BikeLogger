@@ -38,11 +38,13 @@ public final class StreetMap {
             let row = try file.read { db in
                 try Row.fetchOne(db, sql: "SELECT * FROM square WHERE id = ?", arguments: [id])
             }
-            // A map made before the buildings doesn't have their column.
-            let buildings = row.flatMap { $0["buildings"] as Data? }
+            // Empty for a square without anything, and for a column that an older map doesn't have.
+            func bytes(_ column: String) -> [UInt8] {
+                (row?[column] as Data?).map { [UInt8]($0) } ?? []
+            }
             loaded[id] = MapSquare(
-                id: id, lines: row.map { [UInt8]($0["lines"] as Data) } ?? [],
-                signs: row.map { [UInt8]($0["signs"] as Data) } ?? [], buildings: buildings.map { [UInt8]($0) } ?? []
+                id: id, lines: bytes("lines"), signs: bytes("signs"),
+                buildings: bytes("buildings"), water: bytes("water"), parks: bytes("parks")
             )
         }
         return ids.compactMap { loaded[$0] }
