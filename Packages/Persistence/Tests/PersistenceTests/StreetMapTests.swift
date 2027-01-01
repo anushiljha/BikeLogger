@@ -42,15 +42,18 @@ struct StreetMapTests {
         #expect(try map.squares(within: 10, of: MapPoint(x: 5250, y: 5250)).flatMap(\.lines).isEmpty)
     }
 
-    /// Why the app never replaces the map during a ride.
-    @Test func aMapThatWasReplacedHasToBeOpenedAgain() throws {
+    /// Why the app never replaces the map during a ride. SQLite takes a moment to notice.
+    @Test func aMapThatWasReplacedHasToBeOpenedAgain() async throws {
         defer { try? FileManager.default.removeItem(at: url) }
-        let map = try makeMap(), here = MapPoint(x: 750, y: 750)
-        // Somewhere else first, so that the street isn't in memory yet.
-        #expect(try map.squares(within: 10, of: MapPoint(x: 5250, y: 5250)).count == 1)
+        func streets(in map: StreetMap) throws -> Int {
+            try map.area(within: 150, of: MapPoint(x: 750, y: 750), hasBuildings: true).flatMap(\.lines).count
+        }
+        let map = try makeMap()
+        #expect(try streets(in: map) == 1)
         try Data(contentsOf: url).write(to: url, options: .atomic)
-        #expect(throws: (any Error).self) { try map.squares(within: 150, of: here) }
-        #expect(try StreetMap(url: url).squares(within: 150, of: here).flatMap(\.lines).count == 1)
+        for _ in 0..<100 where (try? streets(in: map)) != nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(throws: (any Error).self) { try streets(in: map) }
+        #expect(try streets(in: StreetMap(url: url)) == 1)
     }
 
     @Test func outlinesAreReadIfTheMapHasThem() throws {
