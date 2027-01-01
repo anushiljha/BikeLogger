@@ -42,6 +42,17 @@ struct StreetMapTests {
         #expect(try map.squares(within: 10, of: MapPoint(x: 5250, y: 5250)).flatMap(\.lines).isEmpty)
     }
 
+    /// Why the app never replaces the map during a ride.
+    @Test func aMapThatWasReplacedHasToBeOpenedAgain() throws {
+        defer { try? FileManager.default.removeItem(at: url) }
+        let map = try makeMap(), here = MapPoint(x: 750, y: 750)
+        // Somewhere else first, so that the street isn't in memory yet.
+        #expect(try map.squares(within: 10, of: MapPoint(x: 5250, y: 5250)).count == 1)
+        try Data(contentsOf: url).write(to: url, options: .atomic)
+        #expect(throws: (any Error).self) { try map.squares(within: 150, of: here) }
+        #expect(try StreetMap(url: url).squares(within: 150, of: here).flatMap(\.lines).count == 1)
+    }
+
     @Test func outlinesAreReadIfTheMapHasThem() throws {
         defer { try? FileManager.default.removeItem(at: url) }
         // Three corners, the last one 2 m west of the square.
@@ -78,17 +89,6 @@ struct StreetMapTests {
         let letter = street.street.letters(widths: [1], gap: 2, isFlipped: false).first
         #expect(letter.map { $0.point.x > 501 && $0.point.x < 508 } == true)
         #expect(try map.street(near: MapPoint(x: 508, y: 750)) == nil)
-    }
-
-    /// Why the app never replaces the map during a ride.
-    @Test func aMapThatWasReplacedHasToBeOpenedAgain() throws {
-        defer { try? FileManager.default.removeItem(at: url) }
-        let map = try makeMap(), here = MapPoint(x: 750, y: 750)
-        // Somewhere else first, so that the street isn't in memory yet.
-        #expect(try map.squares(within: 10, of: MapPoint(x: 5250, y: 5250)).count == 1)
-        try Data(contentsOf: url).write(to: url, options: .atomic)
-        #expect(throws: (any Error).self) { try map.squares(within: 150, of: here) }
-        #expect(try StreetMap(url: url).squares(within: 150, of: here).flatMap(\.lines).count == 1)
     }
 
     @Test func noMapIsAnError() {
