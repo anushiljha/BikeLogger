@@ -12,9 +12,10 @@ nonisolated enum MapFile {
         (try? Data(contentsOf: url)).map(sha256)
     }
 
-    /// Takes the old map's place only once all of this one is written.
-    @concurrent
-    static func replace(with map: Data) async throws {
+    /// Takes the old map's place only once all of this one is written. Anything that has the old one
+    /// open can't read it anymore, so never do this during a ride. It doesn't leave the main thread, so
+    /// no ride can start halfway.
+    static func replace(with map: Data) throws {
         try map.write(to: url, options: .atomic)
     }
 }

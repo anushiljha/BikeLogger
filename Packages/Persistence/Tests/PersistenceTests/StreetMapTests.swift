@@ -80,6 +80,17 @@ struct StreetMapTests {
         #expect(try map.street(near: MapPoint(x: 508, y: 750)) == nil)
     }
 
+    /// Why the app never replaces the map during a ride.
+    @Test func aMapThatWasReplacedHasToBeOpenedAgain() throws {
+        defer { try? FileManager.default.removeItem(at: url) }
+        let map = try makeMap(), here = MapPoint(x: 750, y: 750)
+        // Somewhere else first, so that the street isn't in memory yet.
+        #expect(try map.squares(within: 10, of: MapPoint(x: 5250, y: 5250)).count == 1)
+        try Data(contentsOf: url).write(to: url, options: .atomic)
+        #expect(throws: (any Error).self) { try map.squares(within: 150, of: here) }
+        #expect(try StreetMap(url: url).squares(within: 150, of: here).flatMap(\.lines).count == 1)
+    }
+
     @Test func noMapIsAnError() {
         #expect(throws: (any Error).self) {
             try StreetMap(url: FileManager.default.temporaryDirectory.appending(path: "none.sqlite"))

@@ -94,7 +94,10 @@ final class RideSender {
             if await MapFile.fingerprint() != fingerprint {
                 // One can have started meanwhile, and the battery is for recording it.
                 guard try store.openRide() == nil else { return }
-                try await MapFile.replace(with: pc.map(fingerprint))
+                let map = try await pc.map(fingerprint)
+                // Or during the download. It's reading the old map, and the new one comes after it.
+                guard try store.openRide() == nil else { return }
+                try MapFile.replace(with: map)
             }
             hasLatestMap = true
         } catch let found as RidePC.Problem {
