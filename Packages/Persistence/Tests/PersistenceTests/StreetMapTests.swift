@@ -80,6 +80,41 @@ struct StreetMapTests {
         #expect(try map.street(near: MapPoint(x: 508, y: 750)) == nil)
     }
 
+    @Test func placesAreFoundByTheirWords() throws {
+        defer { try? FileManager.default.removeItem(at: url) }
+        let map = try makeMap(columns: ", names BLOB NOT NULL", values: ", x'0100'", also: """
+            CREATE TABLE street_name (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+            INSERT INTO street_name VALUES (1, 'Oak Road');
+            CREATE TABLE place (kind INTEGER, name TEXT, detail TEXT, words TEXT, more TEXT, spots BLOB);
+            INSERT INTO place VALUES
+                (0, 'Joe''s', '12 Oak Road', ' joes', ' 12 oak road', x'F401000000000000'),
+                (0, 'Joe''s', '', ' joes', '', x'F6010000F6010000'),
+                (1, '12 Oak Road', 'Springfield', ' 12 oak road', ' springfield', x'F401000000000000'),
+                (2, 'Oak Road', '', ' oak road', '', x'0000010000000000F401000005000000');
+            """)
+        let here = MapPoint(x: 500, y: 0)
+        func names(_ typed: String) throws -> [String]? {
+            try map.places(typed, near: here)?.map { "\($0.name), \($0.detail)" }
+        }
+        // The nearest first. One without an address has its street.
+        #expect(try names("joe\u{2019}s") == ["Joe's, 12 Oak Road", "Joe's, Oak Road"])
+        // The street itself comes before a place that is only there. Without a number, no houses.
+        #expect(try names("OAK rd") == ["Oak Road, ", "Joe's, 12 Oak Road"])
+        #expect(try names("12 oak") == ["12 Oak Road, Springfield", "Joe's, 12 Oak Road"])
+        #expect(try names("12 oak spring") == ["12 Oak Road, Springfield"])
+        // Without that house, the street is a start. It's the part of it nearest to you.
+        #expect(try names("99 oak ro") == ["Oak Road, ", "Joe's, 12 Oak Road"])
+        #expect(try map.places("oak", near: here)?.first { $0.kind == .street }?.point == MapPoint(x: 500, y: 5))
+        #expect(try map.places("oak", near: MapPoint(x: 60_000, y: 0))?.first?.point == MapPoint(x: 65_536, y: 0))
+        #expect(try map.places("oak", near: here, most: 1)?.count == 1)
+        #expect(try names("ak") == [] && names(" ' ") == [] && names("elm") == [])
+    }
+
+    @Test func anOldMapHasNoSearch() throws {
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(try makeMap().places("oak", near: MapPoint(x: 0, y: 0)) == nil)
+    }
+
     @Test func noMapIsAnError() {
         #expect(throws: (any Error).self) {
             try StreetMap(url: FileManager.default.temporaryDirectory.appending(path: "none.sqlite"))

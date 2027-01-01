@@ -39,6 +39,8 @@ final class HomeModel {
     }
 
     static let near = 0.305, far = 0.1
+    /// How far a pinch goes: from 8 miles across the screen to a few houses.
+    private static let zooms = 0.03...1.5
     private static let you = HomeCamera.Point(x: 201, y: 400)
     /// How long everything takes that isn't said here.
     private static let glide = 0.62
@@ -52,6 +54,8 @@ final class HomeModel {
     private(set) var stop = Stop.around
     /// Off once you've dragged the map, until "Back to me".
     private(set) var isOnYou = true
+    /// Your own zoom while the map stays on you, until "Back to me".
+    private var zoom: Double?
     private(set) var isSearching = false
     private(set) var target: Target?
     private(set) var pull: Pull?
@@ -182,6 +186,7 @@ final class HomeModel {
         } else if stop != .around, let fit = MapFit(rides.flatMap { $0.ridden.joined() }, width: 402, height: 500, margin: 26) {
             camera = HomeCamera(middle: fit.middle, spot: .init(x: 201, y: 425), scale: min(Self.near, max(fit.scale, 0.001)))
         }
+        if let zoom { camera.scale = zoom }
         return camera
     }
 
@@ -199,8 +204,12 @@ final class HomeModel {
         turnSign()
     }
 
+    /// The map isn't where it is by itself.
+    var isMoved: Bool { !isOnYou || stop != .around || zoom != nil }
+
     func backToMe() {
         isOnYou = true
+        zoom = nil
         stop = .around
         look()
     }
@@ -210,6 +219,7 @@ final class HomeModel {
         guard !rides.isEmpty else { return }
         target = nil
         isOnYou = true
+        zoom = nil
         stop = Stop(rawValue: (stop.rawValue + step + Stop.allCases.count) % Stop.allCases.count)!
         look()
     }
@@ -217,6 +227,18 @@ final class HomeModel {
     func dragged(from camera: HomeCamera, by move: CGSize) {
         isOnYou = false
         map.jump(to: camera.dragged(x: move.width, y: move.height))
+    }
+
+    /// While the map is on you it stays there and goes on turning. Otherwise it zooms around your fingers.
+    func pinched(from camera: HomeCamera, by factor: Double, around fingers: CGPoint) {
+        guard pull == nil, !isLeaving else { return }
+        if isOnYou, stop == .around {
+            zoom = camera.zoomed(by: factor, around: camera.spot, within: Self.zooms).scale
+            if let seen { map.jump(to: seen) }
+        } else {
+            isOnYou = false
+            map.jump(to: camera.zoomed(by: factor, around: .init(x: fingers.x, y: fingers.y), within: Self.zooms))
+        }
     }
 
     func letGo(at speed: CGSize) {
@@ -233,6 +255,7 @@ final class HomeModel {
         isSearching = isOn
         target = nil
         isOnYou = true
+        zoom = nil
         stop = .around
         look()
     }
@@ -241,6 +264,7 @@ final class HomeModel {
         target = new
         isSearching = false
         isOnYou = true
+        zoom = nil
         stop = .around
         look()
     }
@@ -261,6 +285,7 @@ final class HomeModel {
             pull = Pull(start: MovingMap.now, finger: finger)
             target = nil
             isOnYou = true
+            zoom = nil
             stop = .around
             look()
             // The map zooms out under a finger that lies still.
@@ -349,6 +374,7 @@ final class HomeModel {
         target = nil
         stop = .around
         isOnYou = true
+        zoom = nil
         look(over: 0.9)
         fly(from: from, isToYou: true, over: 0.76)
         Task {
@@ -370,6 +396,7 @@ final class HomeModel {
         replay = nil
         stop = .around
         isOnYou = true
+        zoom = nil
         map.forget()
         turnSign()
     }

@@ -108,11 +108,11 @@ struct HomeView: View {
                 startSign.disabled(!recorder.canStart).opacity(recorder.canStart ? 1 : 0.4)
             }
             .frame(maxWidth: .infinity)
-            if home.stop != .around || !home.isOnYou, home.here != nil, home.pull == nil, !home.isSearching {
+            if home.isMoved, home.here != nil, home.pull == nil, !home.isSearching {
                 backToMe.padding(.trailing, 24).padding(.bottom, StartSign.height + 18).transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: home.isOnYou && home.stop == .around)
+        .animation(.easeOut(duration: 0.2), value: home.isMoved)
         // The sign and the tabs slide away together.
         .offset(y: home.isLeaving ? 210 : 0)
     }

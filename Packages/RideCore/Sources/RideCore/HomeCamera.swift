@@ -45,6 +45,16 @@ public struct HomeCamera: Equatable, Sendable {
         return camera
     }
 
+    /// After a pinch. What is under `point` stays there.
+    public func zoomed(by factor: Double, around point: Point, within scales: ClosedRange<Double>) -> HomeCamera {
+        // One that is already past the end doesn't jump back to it.
+        let lowest = min(scales.lowerBound, scale), highest = max(scales.upperBound, scale)
+        let zoomed = HomeCamera(
+            middle: place(at: point), spot: point, scale: min(max(scale * factor, lowest), highest), heading: heading
+        )
+        return HomeCamera(middle: zoomed.place(at: spot), spot: spot, scale: zoomed.scale, heading: heading)
+    }
+
     /// Between this camera and another. Zooming goes by how much of the map can be seen, so a place moves
     /// across the screen in a straight line.
     func moved(to other: HomeCamera, part: Double) -> HomeCamera {

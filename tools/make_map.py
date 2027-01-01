@@ -10,7 +10,7 @@ the repo, because it's centered on where you live. It needs `pip install osmium`
 The map holds streets, service roads and paths with their names, stop signs, traffic lights and
 crossings, and the outlines of buildings, water and parks. Sidewalks are left out, because they
 would draw nearly every street three times, and so are parking aisles, driveways, drive-throughs
-and sheds.
+and sheds. It also lists named places, addresses and streets, to search for.
 
 It's one SQLite file. The area is cut into squares of 500 m, so the app can read only the
 ones around you:
@@ -23,6 +23,12 @@ ones around you:
                  names: for each of those lines, the id of its name (2 bytes), or 0 for none
                  signs: for each sign, its kind (1 byte), its heading (1), its point
                  buildings, water, parks: for each outline, how many points (2 bytes), the points
+    place        what can be searched for
+                 kind: 0 for a named place, 1 for an address, 2 for a street
+                 detail: a place's address or an address's town, if it's known
+                 words, more: the words of its name and of its detail in plain lowercase, each after a space
+                 spots: x and y in meters, 4 bytes each, low byte first. A street has one in every
+                 square it passes, the others have one
 
 A point is x and y inside its square, in quarter meters, 2 bytes each, low byte first. A
 heading is in steps of 2 degrees clockwise from north, or 255 for none. For a stop sign it's
@@ -48,6 +54,7 @@ import os
 import sqlite3
 import struct
 import sys
+import unicodedata
 from collections import defaultdict
 from contextlib import closing
 from dataclasses import dataclass
@@ -79,6 +86,15 @@ SMALLEST = 30
 SHAPES = ("buildings", "water", "parks")
 COLUMNS = ("lines", "names", "signs", *SHAPES)
 
+PLACE, ADDRESS, STREET = 0, 1, 2
+# A name with one of these is a place somebody could ride to. Others are on power lines and creeks.
+PLACES = (
+    "amenity", "building", "club", "craft", "healthcare", "historic", "landuse", "leisure", "natural", "office", "place",
+    "shop", "tourism",
+)
+# A school is often in the map as its building, its grounds and a point.
+PLACES_APART = 150
+
 Point = tuple[float, float]
 
 
@@ -90,6 +106,14 @@ class Sign:
     heading: int = NO_HEADING
     # Whether it's on a line that is drawn.
     is_on_line: bool = False
+
+
+@dataclass
+class Place:
+    kind: int
+    name: str
+    detail: str
+    spots: list[Point]
 
 
 @dataclass
@@ -133,16 +157,42 @@ def shape_column(tags: osmium.osm.TagList) -> str | None:
     return None
 
 
-def read(source: Path, area: Area) -> tuple[list[tuple[int, str, list[Point]]], list[Sign], dict[str, list[list[Point]]]]:
-    """The lines that are drawn, with their widths and names, the signs on them, and the outlines for each column."""
+def place_at(item: osmium.osm.Node | osmium.osm.Area, area: Area) -> Place | None:
+    """What can be searched for there, or None."""
+    number, street, name = (item.tags.get(key, "") for key in ("addr:housenumber", "addr:street", "name"))
+    address = f"{number} {street}" if number and street else ""
+    if name and any(key in item.tags for key in PLACES):
+        place = Place(PLACE, name, address, [])
+    elif address:
+        place = Place(ADDRESS, address, item.tags.get("addr:city", ""), [])
+    else:
+        return None
+    # The middle of an outline. A broken one has no points.
+    nodes = [item] if item.is_node() else [node for ring in item.outer_rings() for node in ring]
+    points = [area.point(node.location) for node in nodes]
+    if not points:
+        return None
+    x, y = ((min(values) + max(values)) / 2 for values in zip(*points))
+    place.spots.append((x, y))
+    return place if area.holds((x, y)) else None
+
+
+def read(
+    source: Path, area: Area
+) -> tuple[list[tuple[int, str, list[Point]]], list[Sign], dict[str, list[list[Point]]], list[Place]]:
+    """The lines that are drawn, with their widths and names, the signs on them, the outlines for each column,
+    and the places."""
     lines = []
+    places = []
     signs = {}
     shapes = defaultdict(list)
     # An area is a closed way, or several ways that make one outline together.
-    items = osmium.FileProcessor(str(source)).with_areas(osmium.filter.KeyFilter("building", "natural", "leisure"))
+    items = osmium.FileProcessor(str(source)).with_areas(osmium.filter.KeyFilter("addr:housenumber", *PLACES))
     # In these files, every node comes before the ways.
-    for item in items.with_filter(osmium.filter.KeyFilter("highway", "building", "natural", "leisure")):
+    for item in items.with_filter(osmium.filter.KeyFilter("highway", "addr:housenumber", *PLACES)):
         tags = item.tags
+        if (item.is_node() or item.is_area()) and (place := place_at(item, area)):
+            places.append(place)
         if item.is_area():
             if column := shape_column(tags):
                 shapes[column] += outlines(item, area, with_holes=column != "buildings")
@@ -165,7 +215,7 @@ def read(source: Path, area: Area) -> tuple[list[tuple[int, str, list[Point]]], 
             if sign and not (sign.kind == CROSSING and tags["highway"] in PATHS):
                 sign.is_on_line = True
                 sign.heading = heading(sign, points[max(index - 1, 0)], points[min(index + 1, len(points) - 1)])
-    return lines, [sign for sign in signs.values() if sign.is_on_line], shapes
+    return lines, [sign for sign in signs.values() if sign.is_on_line], shapes, places
 
 
 def outlines(shape: osmium.osm.Area, area: Area, with_holes: bool) -> list[list[Point]]:
@@ -211,6 +261,34 @@ def without_doubles(signs: list[Sign]) -> list[Sign]:
         if sign.kind == CROSSING and all(math.dist(sign.point, light.point) >= LIGHTS_APART for light in lights)
     ]
     return [sign for sign in signs if sign.kind == STOP] + lights + apart(crossings, CROSSINGS_APART)
+
+
+def once(places: list[Place]) -> list[Place]:
+    """Leaves out a place that is close to one with the same name. One with a detail is kept first."""
+    kept = defaultdict(list)
+    for place in sorted(places, key=lambda place: (place.kind, place.name, not place.detail, place.detail, place.spots)):
+        same = kept[place.kind, place.name]
+        if all(math.dist(place.spots[0], other.spots[0]) >= PLACES_APART for other in same):
+            same.append(place)
+    return [place for same in kept.values() for place in same]
+
+
+def streets(lines: list[tuple[int, str, list[Point]]], area: Area) -> list[Place]:
+    """Each name once, with a spot in every square it passes."""
+    spots = defaultdict(dict)
+    for _, name, line in lines:
+        if name:
+            for square, points in cut(line):
+                if area.holds(points[0]):
+                    spots[name].setdefault(square, points[0])
+    return [Place(STREET, name, "", list(spots[name].values())) for name in sorted(spots)]
+
+
+def words(text: str) -> str:
+    """How `TypedPlace` in the app writes what is typed, so that the two match."""
+    plain = "".join(letter for letter in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(letter))
+    plain = plain.replace("'", "").replace("\N{RIGHT SINGLE QUOTATION MARK}", "")
+    return "".join(f" {word}" for word in "".join(letter if letter.isalnum() else " " for letter in plain).split())
 
 
 def square_of(point: Point) -> tuple[int, int]:
@@ -264,7 +342,8 @@ def packed(point: Point, square: tuple[int, int], layout: str = "<HH") -> bytes:
 
 
 def write(
-    target: Path, area: Area, lines: list[tuple[int, str, list[Point]]], signs: list[Sign], shapes: dict[str, list[list[Point]]]
+    target: Path, area: Area, lines: list[tuple[int, str, list[Point]]], signs: list[Sign], shapes: dict[str, list[list[Point]]],
+    places: list[Place],
 ) -> None:
     """Writes the map beside `target` first, so the PC never sends half of one."""
     def is_kept(square: tuple[int, int]) -> bool:
@@ -297,12 +376,18 @@ def write(
         database.execute("CREATE TABLE map (south REAL, west REAL, x_per_degree REAL, y_per_degree REAL)")
         database.execute("CREATE TABLE street_name (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
         database.execute(f"CREATE TABLE square (id INTEGER PRIMARY KEY, {', '.join(f'{name} BLOB NOT NULL' for name in COLUMNS)})")
+        database.execute("CREATE TABLE place (kind INTEGER, name TEXT, detail TEXT, words TEXT, more TEXT, spots BLOB)")
         database.execute("INSERT INTO map VALUES (?, ?, ?, ?)", [area.south, area.west, area.x_per_degree, area.y_per_degree])
         database.executemany("INSERT INTO street_name VALUES (?, ?)", enumerate(names, 1))
         database.executemany(
             f"INSERT INTO square VALUES (?{', ?' * len(COLUMNS)})",
             [(1000 * row + column, *squares[column, row].values()) for column, row in sorted(squares, key=lambda square: square[::-1])],
         )
+        database.executemany("INSERT INTO place VALUES (?, ?, ?, ?, ?, ?)", [
+            (place.kind, place.name, place.detail, words(place.name), words(place.detail),
+             b"".join(struct.pack("<II", round(x), round(y)) for x, y in place.spots))
+            for place in places
+        ])
         database.commit()
     os.replace(draft, target)
 
@@ -314,16 +399,19 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--area", type=float, nargs=4, required=True, metavar=("SOUTH", "WEST", "NORTH", "EAST"))
     args = parser.parse_args(argv)
     area = Area(*args.area)
-    lines, signs, shapes = read(args.source, area)
+    lines, signs, shapes, places = read(args.source, area)
     if not lines:
         print("there are no streets in that area, so no map was written; check the order: south, west, north, east")
         return 2
     signs = without_doubles(signs)
-    write(args.target, area, lines, signs, shapes)
+    places = once(places) + streets(lines, area)
+    write(args.target, area, lines, signs, shapes, places)
     stops, lights, crossings = (sum(sign.kind == kind for sign in signs) for kind in (STOP, LIGHT, CROSSING))
     print(f"{args.target}: {args.target.stat().st_size / 1e6:.2f} MB")
     print(f"{len(lines):,} streets and paths, {sum(bool(name) for _, name, _ in lines):,} of them named, {stops:,} stop signs, {lights:,} lights, {crossings:,} crossings")
     print(", ".join(f"{name}: {len(shapes[name]):,}" for name in SHAPES))
+    named, addresses, roads = (sum(place.kind == kind for place in places) for kind in (PLACE, ADDRESS, STREET))
+    print(f"to search for: {named:,} places, {addresses:,} addresses, {roads:,} streets")
     return 0
 
 
